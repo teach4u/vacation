@@ -278,6 +278,10 @@ textarea.inp{resize:vertical;min-height:72px}
 .trow:first-child{border-top:0}
 .trow-h{display:grid;grid-template-columns:minmax(120px,1.2fr) 110px minmax(120px,1fr) 150px 120px;gap:12px;align-items:center;padding:12px 20px;width:100%;background:transparent;border:0;text-align:left}
 .trow-h:hover{background:#fafbfa}
+.trow-line{display:flex;align-items:center}
+.trow-line>.selbox{width:18px;height:18px;margin:0 0 0 20px;flex:none;cursor:pointer;accent-color:var(--accent)}
+.trow-line>.trow-h{flex:1;min-width:0;padding-left:12px}
+.trow-h .caret{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:6px;white-space:nowrap}
 .trow-h .nm{font-weight:700}
 .mini{height:6px;background:#e8ecea;border-radius:99px;overflow:hidden}
 .mini i{display:block;height:100%;background:var(--accent)}
@@ -1182,11 +1186,14 @@ function renderStaff(){
     <section class="tiles">${tile('all','전체 교사')}${tile('writing','작성 중')}${tile('waiting','검토 대기')}${tile('recheck','재검토')}${tile('done','검토완료')}</section>
     <section class="card">
       <div class="sec-h"><div class="toolbar" style="width:100%">
-        <div class="typefilter" role="group" aria-label="볼 복무 유형">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-ft value="${t}" ${ft.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="inp" id="sWho" aria-label="교사 선택" style="width:auto;min-width:150px;padding:8px 10px"><option value="">전체 교사</option>${rows.map(r => `<option ${r.name===S.st.who?'selected':''}>${esc(r.name)}</option>`).join('')}</select><button class="btn primary" data-act="xlsx">엑셀 내려받기</button></div>
+        <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+          <div class="typefilter" role="group" aria-label="볼 복무 유형">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-ft value="${t}" ${ft.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div>
+          <span class="sub" style="font-size:12.5px">켜 둔 유형의 일정만 '선택 유형 일정' 건수, 펼친 일정 표, 일자별 현황, 엑셀에 나타납니다. 교사 목록은 그대로입니다.</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="inp" id="sWho" aria-label="교사 선택" style="width:auto;min-width:150px;padding:8px 10px"><option value="">전체 교사</option>${rows.map(r => `<option ${r.name===S.st.who?'selected':''}>${esc(r.name)}</option>`).join('')}</select><button class="btn primary" data-act="xlsx">${S.st.sel.size ? `선택한 ${S.st.sel.size}명 엑셀 내려받기` : '엑셀 내려받기'}</button></div>
       </div></div>
-      <div class="sec-b" style="padding-left:0;padding-right:0;padding-bottom:6px">
-        <div class="trow-h" style="cursor:default;font-size:12px;color:var(--muted);font-weight:600;padding-top:0"><span>교사</span><span>상태</span><span class="hide-m">근무일 입력</span><span class="hide-m">마지막 저장</span><span class="hide-m">선택 유형 일정</span></div>
+      <div class="sec-b tlist-wrap" style="padding-left:0;padding-right:0;padding-bottom:6px">
+        <div class="trow-line"><input type="checkbox" class="selbox" data-selall ${shown.length && shown.every(r => S.st.sel.has(r.name)) ? 'checked' : ''} aria-label="보이는 교사 모두 선택"><div class="trow-h" style="cursor:default;font-size:12px;color:var(--muted);font-weight:600;padding-top:0"><span>교사 ${S.st.sel.size ? `<b style="color:var(--accent)">(${S.st.sel.size}명 선택)</b>` : '<span style="font-weight:400">(체크해서 선택)</span>'}</span><span>상태</span><span class="hide-m">근무일 입력</span><span class="hide-m">마지막 저장</span><span class="hide-m">선택 유형 일정</span></div></div>
         <div class="tlist">${shown.length ? shown.map(r => trowHTML(r, ft)).join('') : '<div class="empty-box">해당하는 교사가 없습니다.</div>'}</div>
       </div>
     </section>
@@ -1230,13 +1237,13 @@ function trowHTML(r, ft){
           : `<button class="btn primary sm" data-act="review" data-n="${esc(r.name)}" ${r.st.key==='writing'?'disabled title="근무일을 모두 채워야 검토할 수 있습니다"':''}>검토완료</button>`}
       </div></div>`;
   }
-  return `<div class="trow"><button class="trow-h" data-act="topen" data-n="${esc(r.name)}" aria-expanded="${open}">
-      <span class="nm">${open?'▾':'▸'} ${esc(r.name)}</span>
+  return `<div class="trow"><div class="trow-line"><input type="checkbox" class="selbox" data-selt="${esc(r.name)}" ${S.st.sel.has(r.name)?'checked':''} aria-label="${esc(r.name)} 선택"><button class="trow-h" data-act="topen" data-n="${esc(r.name)}" aria-expanded="${open}" title="눌러서 일정 펼치기/접기">
+      <span class="nm">${esc(r.name)} <span class="caret">${open?'▴ 접기':'▾ 펼치기'}</span></span>
       <span><span class="pill st-${r.st.key}">${r.st.label}</span></span>
       <span class="hide-m" style="display:flex;gap:8px;align-items:center"><span class="mini" style="flex:1"><i style="width:${pct}%"></i></span><span class="num" style="font-size:12.5px;color:var(--muted)">${r.st.filled}/${r.st.total}</span></span>
       <span class="hide-m num" style="font-size:13px;color:var(--muted)">${esc(r.review.savedAt || '–')}</span>
       <span class="hide-m" style="font-size:13px">${sel.length}건</span>
-    </button>${body}</div>`;
+    </button></div>${body}</div>`;
 }
 function matrixHTML(rows, ft){
   const days = range(P.start, P.end);
@@ -1283,7 +1290,7 @@ function openXlsx(){
       <div class="field"><label for="xSt">교사 상태</label><select class="inp" id="xSt">
         <option value="all">전체</option><option value="need">검토 대기·재검토</option><option value="done">검토완료</option><option value="writing">작성 중</option></select></div>
       <div class="field"><label for="xWho">대상 교사</label><select class="inp" id="xWho">
-        <option value="all">전체 교사</option><option value="sel" ${S.st.sel.size?'':'disabled'} ${S.xPreSel && S.st.sel.size?'selected':''}>일자별 현황에서 체크한 교사 (${S.st.sel.size}명)</option></select></div>
+        <option value="all">전체 교사</option><option value="sel" ${S.st.sel.size?'':'disabled'} ${S.xPreSel && S.st.sel.size?'selected':''}>체크한 교사 (${S.st.sel.size}명)</option></select></div>
       <p style="font-size:13px;color:var(--muted);margin:0">체크한 유형의 일정만 담깁니다. 시트 1: 일정 목록 · 시트 2: 일자별 현황</p>
       <div id="formMsg"></div>
     </div>
@@ -1456,7 +1463,7 @@ document.addEventListener('click', async ev => {
     case 'topen': S.st.open[b.dataset.n] = !S.st.open[b.dataset.n]; renderStaff(); break;
     case 'review': { const n = b.dataset.n; const r = S.all.reviews[n] || {}; if (await staffCall('staffReview', n, r.savedAt || '', false)) toast(`${n} 선생님 검토완료`); break; }
     case 'unreview': { const n = b.dataset.n; if (await staffCall('staffReview', n, '', true)) toast(`${n} 선생님 검토를 취소했습니다.`); break; }
-    case 'xlsx': S.xPreSel = false; openXlsx(); break;
+    case 'xlsx': S.xPreSel = S.st.sel.size > 0; openXlsx(); break;
     case 'planSheet': openPlanSheet(); break;
     case 'printPlan': printHTML(planSheetHTML()); break;
     case 'neisList': openNeisList(); break;
@@ -1475,7 +1482,7 @@ document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'sWho'){ S.st.who = t.value; if (t.value) S.st.open[t.value] = true; renderStaff(); return; }
   if (t.matches('[data-selt]')){ t.checked ? S.st.sel.add(t.dataset.selt) : S.st.sel.delete(t.dataset.selt); if (!S.st.sel.size) S.st.onlySel = false; renderStaff(); return; }
-  if (t.matches('[data-selall]')){ const names = staffData().map(r => r.name); if (t.checked) names.forEach(n => S.st.sel.add(n)); else { S.st.sel.clear(); S.st.onlySel = false; } renderStaff(); return; }
+  if (t.matches('[data-selall]')){ const names = t.closest('.tlist-wrap') ? [...document.querySelectorAll('.tlist [data-selt]')].map(x => x.dataset.selt) : staffData().map(r => r.name); if (t.checked) names.forEach(n => S.st.sel.add(n)); else { S.st.sel.clear(); S.st.onlySel = false; } renderStaff(); return; }
   if (t.id === 'onlySel'){ S.st.onlySel = t.checked; renderStaff(); return; }
   if (t.matches('[data-ft]')){
     S.st.filterTypes = [...document.querySelectorAll('[data-ft]:checked')].map(x => x.value);
