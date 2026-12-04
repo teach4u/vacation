@@ -20,6 +20,7 @@
   --etc:#6a4ab0; --etc-bg:#eee8fa;
   --custom:#ad3e5e; --custom-bg:#fae5eb;
   --abroad:#c2412f;
+  --t41-mix:#cfe9d8; --trip-mix:#cfdcf3; --leave-mix:#f7dfb2; --etc-mix:#ddd2f4; --custom-mix:#f3cfd9;
   --ok:#23804c; --ok-bg:#e1f3e8; --warn:#9a5b06; --warn-bg:#fdf1db; --err:#b3261e; --err-bg:#fde7e4; --info:#2a5ca8; --info-bg:#e5edf9;
   --sun:#c23b2e; --sat:#2a5ca8;
   --r:12px; --r-sm:8px;
@@ -116,11 +117,13 @@ textarea.inp{resize:vertical;min-height:72px}
 .st-waiting{background:var(--info-bg);color:var(--info)}
 .st-recheck{background:var(--warn-bg);color:var(--warn)}
 .st-done{background:var(--ok-bg);color:var(--ok)}
+.st-ready{background:#e6f0f1;color:var(--accent)}
 .banner{display:flex;gap:12px;align-items:flex-start;padding:14px 18px;border-radius:var(--r);font-size:14px}
 .banner b{display:block;font-size:15px;margin-bottom:2px}
 .banner.done{background:var(--ok-bg);color:#1c5e38}
 .banner.recheck{background:var(--warn-bg);color:#6e4204}
 .banner.waiting{background:var(--info-bg);color:#1f477f}
+.banner.ready{background:#e6f0f1;color:#0b4651;align-items:center;justify-content:space-between;flex-wrap:wrap}
 
 /* 유형 */
 .tag{display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
@@ -266,6 +269,18 @@ textarea.inp{resize:vertical;min-height:72px}
 .tile span{font-size:12.5px;color:var(--muted);font-weight:600}
 .tile b{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .tile.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.tile.k-unsub b{color:#5d686d}
+.tile small{font-size:11.5px;color:var(--muted)}
+.subbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:16px 22px}
+.subnum{display:flex;align-items:baseline;gap:6px}
+.subnum span{font-size:13px;font-weight:700;color:var(--accent)}
+.subnum b{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--accent)}
+.subnum em{font-style:normal;font-size:13px;color:var(--muted)}
+.subnum.un span,.subnum.un b{color:#8a5a00}
+.subtrack{height:14px;border-radius:999px;background:#f3e3c3;overflow:hidden}
+.subtrack i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.subtot{grid-column:1/-1;font-size:12.5px;color:var(--muted);text-align:center}
+.tgroup{padding:10px 20px 6px;font-size:12px;font-weight:700;color:var(--muted);background:#f7f8f6;border-top:1px solid var(--line);letter-spacing:.02em}
 .tile.k-writing b{color:#5d686d} .tile.k-waiting b{color:var(--info)} .tile.k-recheck b{color:var(--warn)} .tile.k-done b{color:var(--ok)}
 @media (max-width:760px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
@@ -304,6 +319,8 @@ table.matrix thead .nm{z-index:2;background:#f7f8f7}
 table.matrix .off{background:#f1f2f0;color:var(--faint)}
 table.matrix td.c{font-weight:700;color:var(--c);background:var(--cb)}
 table.matrix td.ab{box-shadow:inset 0 -3px 0 var(--abroad)}
+table.matrix td.multi{font-weight:800;white-space:nowrap}
+table.matrix td.multi .sep{display:inline-block;width:6px}
 table.matrix td.miss{color:var(--err);font-weight:700}
 table.matrix tfoot td{font-weight:700;background:#fafbfa}
 .hol-row{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;margin-bottom:8px}
@@ -361,6 +378,8 @@ const TMETA = {
 };
 const FIELDS = ['id','type','custom','sd','st','ed','et','mode','wdays','place','reason','trip'];
 const WD = ['일','월','화','수','목','금','토'];
+const TBG = { '근무':'var(--work-bg)', '41조연수':'var(--t41-mix)', '출장':'var(--trip-mix)', '연가':'var(--leave-mix)', '기타':'var(--etc-mix)', '직접입력':'var(--custom-mix)' };
+const TFG = { '근무':'var(--work)', '41조연수':'var(--t41)', '출장':'var(--trip)', '연가':'var(--leave)', '기타':'var(--etc)', '직접입력':'var(--custom)' };
 const DEF41 = '교수학습 자료수집 및 교내수업 모형연구';
 
 /* ================= 도우미 ================= */
@@ -458,7 +477,8 @@ function statusOf(entries, review){
   const filled = days.filter(d => cov[d]==='full').length, total = days.length;
   const base = { filled, total, cov };
   if (filled < total) return { ...base, key:'writing', label:'작성 중' };
-  if (!review || !review.snapshot) return { ...base, key:'waiting', label:'검토 대기' };
+  if (!review || (!review.submittedAt && !review.snapshot)) return { ...base, key:'ready', label:'미제출(작성 완료)' };
+  if (!review.snapshot) return { ...base, key:'waiting', label:'제출·검토 대기' };
   return canon(entries) === canon(review.snapshot) ? { ...base, key:'done', label:'검토완료' } : { ...base, key:'recheck', label:'재검토' };
 }
 function durText(e){
@@ -726,7 +746,8 @@ function renderTeacher(){
   const banner = {
     done: `<div class="banner done"><div><b>검토완료 — 담당자의 '나이스 상신 가능' 연락을 받은 뒤 상신하세요</b>상신 전까지는 계속 고칠 수 있고, 상신한 뒤 고칠 때는 결재권자에게 메신저·유선으로 직접 연락해 주세요. 각 일정의 [나이스 입력값]에서 나이스에 넣을 값을 볼 수 있습니다.</div></div>`,
     recheck: `<div class="banner recheck"><div><b>재검토 중</b>변경된 내용을 담당자가 다시 검토합니다.</div></div>`,
-    waiting: `<div class="banner waiting"><div><b>작성 완료 · 검토 대기</b>담당자가 검토합니다.</div></div>`
+    ready: `<div class="banner ready"><div><b>모든 근무일을 채웠습니다. [제출하기]를 눌러 담당자에게 알려 주세요.</b>제출한 뒤에도 나이스 상신 전까지 언제든 수정할 수 있습니다.</div><button class="btn primary" data-act="submit">제출하기</button></div>`,
+    waiting: `<div class="banner waiting"><div><b>제출했습니다 · 검토 대기</b>담당자가 검토합니다. 제출한 뒤에도 언제든 수정할 수 있으며, 고친 내용은 담당자 화면에 표시됩니다.${review.submittedAt ? `<br><span style="font-size:12.5px">제출 ${esc(review.submittedAt)}</span>` : ''}</div></div>`
   }[st.key] || missingBanner(st);
   const ready = st.key !== 'writing';
   $('#app').innerHTML = topbar(`
@@ -1147,7 +1168,7 @@ function staffData(){
   return names.map(n => {
     const entries = A.entries.filter(e => e.teacher === n);
     const trips = A.trips.filter(t => t.teacher === n);
-    const review = A.reviews[n] || { savedAt:'', reviewedAt:'', snapshot:null };
+    const review = A.reviews[n] || { savedAt:'', reviewedAt:'', submittedAt:'', snapshot:null };
     return { name:n, entries, trips, review, st: statusOf(entries, review) };
   });
 }
@@ -1165,13 +1186,21 @@ function diffOf(r){
 }
 function renderStaff(){
   const rows = staffData(), ft = getFilter();
-  const cnt = { all: rows.length, writing:0, waiting:0, recheck:0, done:0 };
+  const cnt = { all: rows.length, writing:0, ready:0, waiting:0, recheck:0, done:0 };
   rows.forEach(r => cnt[r.st.key]++);
+  cnt.unsub = cnt.writing + cnt.ready; cnt.sub = cnt.waiting + cnt.recheck + cnt.done;
   if (S.st.who && !rows.some(r => r.name === S.st.who)) S.st.who = '';
   [...S.st.sel].forEach(n => { if (!rows.some(r => r.name === n)) S.st.sel.delete(n); });
-  const shown = rows.filter(r => (S.st.status==='all' || r.st.key===S.st.status) && (!S.st.who || r.name === S.st.who));
+  const inStatus = r => S.st.status==='all' || (S.st.status==='unsub' ? ['writing','ready'].includes(r.st.key) : r.st.key===S.st.status);
+  // 검토할 교사(제출·검토 대기, 재검토)를 제출 순서대로 위에, 나머지는 이름순
+  const todo = r => r.st.key === 'waiting' || r.st.key === 'recheck';
+  const ko = (a, b) => a.name.localeCompare(b.name, 'ko');
+  const shownAll = rows.filter(r => inStatus(r) && (!S.st.who || r.name === S.st.who));
+  const shownTodo = shownAll.filter(todo).sort((a, b) => { const x = a.review.submittedAt||a.review.savedAt||'', y = b.review.submittedAt||b.review.savedAt||''; return x < y ? -1 : x > y ? 1 : ko(a, b); });
+  const shownRest = shownAll.filter(r => !todo(r)).sort(ko);
+  const shown = [...shownTodo, ...shownRest];
   const mrows = S.st.onlySel && S.st.sel.size ? rows.filter(r => S.st.sel.has(r.name)) : rows;
-  const tile = (k, label) => `<button class="tile k-${k} ${S.st.status===k?'on':''}" data-act="sfilter" data-v="${k}"><span>${label}</span><b>${cnt[k]}</b></button>`;
+  const tile = (k, label, sub) => `<button class="tile k-${k} ${S.st.status===k?'on':''}" data-act="sfilter" data-v="${k}"><span>${label}</span><b>${cnt[k]}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
   $('#app').innerHTML = topbar(`
       <span class="tb-user">담당자</span>
       <button class="btn ghost sm" data-act="hol">휴일 설정</button>
@@ -1183,7 +1212,13 @@ function renderStaff(){
       <h1 style="font-size:24px;margin:0 0 4px;letter-spacing:-.02em">${esc(P.term)} 복무계획 검토</h1>
       <div style="color:var(--muted);font-size:14px">방학 기간 ${fmtD(P.start)} ~ ${fmtD(P.end)} · 입력 마감 ${P.deadline?fmtD(P.deadline):'–'}</div>
     </section>
-    <section class="tiles">${tile('all','전체 교사')}${tile('writing','작성 중')}${tile('waiting','검토 대기')}${tile('recheck','재검토')}${tile('done','검토완료')}</section>
+    <section class="card subbar">
+      <div class="subnum"><span>제출</span><b>${cnt.sub}</b><em>명</em></div>
+      <div class="subtrack" aria-label="제출 현황"><i style="width:${cnt.all ? cnt.sub/cnt.all*100 : 0}%"></i></div>
+      <div class="subnum un"><span>미제출</span><b>${cnt.unsub}</b><em>명</em></div>
+      <div class="subtot">전체 ${cnt.all}명 · 제출률 ${cnt.all ? Math.round(cnt.sub/cnt.all*100) : 0}%</div>
+    </section>
+    <section class="tiles">${tile('all','전체 교사')}${tile('unsub','미제출', `작성 중 ${cnt.writing} · 작성 완료 ${cnt.ready}`)}${tile('waiting','검토 대기')}${tile('recheck','재검토')}${tile('done','검토완료')}</section>
     <section class="card">
       <div class="sec-h"><div class="toolbar" style="width:100%">
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
@@ -1194,7 +1229,7 @@ function renderStaff(){
       </div></div>
       <div class="sec-b tlist-wrap" style="padding-left:0;padding-right:0;padding-bottom:6px">
         <div class="trow-line"><input type="checkbox" class="selbox" data-selall ${shown.length && shown.every(r => S.st.sel.has(r.name)) ? 'checked' : ''} aria-label="보이는 교사 모두 선택"><div class="trow-h" style="cursor:default;font-size:12px;color:var(--muted);font-weight:600;padding-top:0"><span>교사 ${S.st.sel.size ? `<b style="color:var(--accent)">(${S.st.sel.size}명 선택)</b>` : '<span style="font-weight:400">(체크해서 선택)</span>'}</span><span>상태</span><span class="hide-m">근무일 입력</span><span class="hide-m">마지막 저장</span><span class="hide-m">선택 유형 일정</span></div></div>
-        <div class="tlist">${shown.length ? shown.map(r => trowHTML(r, ft)).join('') : '<div class="empty-box">해당하는 교사가 없습니다.</div>'}</div>
+        <div class="tlist">${shown.length ? (shownTodo.length ? `<div class="tgroup">검토할 교사 ${shownTodo.length}명 · 제출한 순서</div>` + shownTodo.map(r => trowHTML(r, ft)).join('') : '') + (shownRest.length ? `<div class="tgroup">${shownTodo.length ? '그 밖의 교사' : '교사'} ${shownRest.length}명 · 이름순</div>` + shownRest.map(r => trowHTML(r, ft)).join('') : '') : '<div class="empty-box">해당하는 교사가 없습니다.</div>'}</div>
       </div>
     </section>
     <section class="card" id="matrixCard">
@@ -1225,6 +1260,8 @@ function trowHTML(r, ft){
     body = `<div class="trow-b">
       ${r.st.key==='recheck' ? `<div class="msg warn" style="margin:0">지난 검토완료(${esc(r.review.reviewedAt)}) 뒤에 바뀐 일정이 색으로 표시됩니다.${otherChg ? ` 선택하지 않은 유형에서도 ${otherChg}건이 바뀌었습니다.` : ''}</div>` : ''}
       ${r.st.key==='writing' ? `<div class="msg" style="background:#f1f3f2;color:var(--muted);margin:0">아직 근무일 ${r.st.total-r.st.filled}일이 비어 있습니다.</div>` : ''}
+      ${r.st.key==='ready' ? `<div class="msg" style="background:#f1f3f2;color:var(--muted);margin:0">모든 근무일을 채웠지만 아직 제출하지 않았습니다.</div>` : ''}
+      ${r.review.submittedAt && ['waiting','recheck'].includes(r.st.key) ? `<div style="font-size:12.5px;color:var(--muted)">제출 ${esc(r.review.submittedAt)}</div>` : ''}
       <div class="scroll-x"><table class="ttable"><thead><tr><th>유형</th><th>기간</th><th>시간·일수</th><th>반복</th><th>목적지</th><th>사유·목적</th></tr></thead><tbody>
       ${list.length || delSel.length ? list.map(e => {
         const c = df.add.has(e.id) ? 'add' : df.mod.has(e.id) ? 'mod' : '';
@@ -1234,7 +1271,7 @@ function trowHTML(r, ft){
       </tbody></table></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         ${r.st.key==='done' ? `<span style="font-size:13px;color:var(--ok);align-self:center">검토완료 ${esc(r.review.reviewedAt)}</span><button class="btn sm" data-act="unreview" data-n="${esc(r.name)}">검토 취소</button>`
-          : `<button class="btn primary sm" data-act="review" data-n="${esc(r.name)}" ${r.st.key==='writing'?'disabled title="근무일을 모두 채워야 검토할 수 있습니다"':''}>검토완료</button>`}
+          : `<button class="btn primary sm" data-act="review" data-n="${esc(r.name)}" ${['writing','ready'].includes(r.st.key)?'disabled title="교사가 제출해야 검토할 수 있습니다"':''}>검토완료</button>`}
       </div></div>`;
   }
   return `<div class="trow"><div class="trow-line"><input type="checkbox" class="selbox" data-selt="${esc(r.name)}" ${S.st.sel.has(r.name)?'checked':''} aria-label="${esc(r.name)} 선택"><button class="trow-h" data-act="topen" data-n="${esc(r.name)}" aria-expanded="${open}" title="눌러서 일정 펼치기/접기">
@@ -1265,9 +1302,18 @@ function matrixHTML(rows, ft){
         if (!vis.length) return `<td class="miss" title="미입력">!</td>`;
       }
       if (!vis.length) return `<td style="color:var(--faint)">·</td>`;
-      const lab = vis.map(e => e.type==='직접입력' ? (e.custom||'직').slice(0,1) : TMETA[e.type].short).join('·');
+      // 그날 시작 시각 순서로 정렬, 유형이 여러 개면 칸을 유형 수만큼 색으로 나눔
+      const startOf = e => Math.min(...ivs.filter(x => x[2] === e).map(x => x[0]));
+      vis.sort((x, y) => startOf(x) - startOf(y));
+      const types = [...new Set(vis.map(e => e.type))];
+      const short = e => e.type==='직접입력' ? (e.custom||'직').slice(0,1) : TMETA[e.type].short;
       const tip = vis.map(e => `${typeLabel(e)} ${e.st}~${e.et}${e.place?' '+e.place:''}`).join('\n');
-      return `<td class="c ty-${vis[0].type} ${vis.some(e=>e.trip)?'ab':''}" title="${esc(tip)}">${esc(lab)}</td>`;
+      const ab = vis.some(e => e.trip) ? 'ab' : '';
+      if (types.length === 1) return `<td class="c ty-${types[0]} ${ab}" title="${esc(tip)}">${esc([...new Set(vis.map(short))].join('·'))}</td>`;
+      const step = 100 / types.length;
+      const bg = types.map((t, i) => `${TBG[t]} ${(i*step).toFixed(2)}% ${((i+1)*step).toFixed(2)}%`).join(',');
+      const lab = types.map(t => `<span style="color:${TFG[t]}">${esc(short(vis.find(e => e.type === t)))}</span>`).join('<i class="sep"></i>');
+      return `<td class="c multi ${ab}" style="background:linear-gradient(90deg,${bg})" title="${esc(tip)}">${lab}</td>`;
     }).join('')}</tr>`;
   }).join('');
   const foot = `<tr><td class="nm">학교 근무 인원</td>${days.map(d => isOff(d) ? `<td class="off"></td>` : `<td>${workCnt[d]}</td>`).join('')}</tr>`;
@@ -1288,7 +1334,7 @@ function openXlsx(){
     <div class="modal-b">
       <div class="field"><span class="lbl">복무 유형</span><div class="typefilter">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-xt value="${t}" ${ft.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div></div>
       <div class="field"><label for="xSt">교사 상태</label><select class="inp" id="xSt">
-        <option value="all">전체</option><option value="need">검토 대기·재검토</option><option value="done">검토완료</option><option value="writing">작성 중</option></select></div>
+        <option value="all">전체</option><option value="need">검토 대기·재검토</option><option value="done">검토완료</option><option value="unsub">미제출</option></select></div>
       <div class="field"><label for="xWho">대상 교사</label><select class="inp" id="xWho">
         <option value="all">전체 교사</option><option value="sel" ${S.st.sel.size?'':'disabled'} ${S.xPreSel && S.st.sel.size?'selected':''}>체크한 교사 (${S.st.sel.size}명)</option></select></div>
       <p style="font-size:13px;color:var(--muted);margin:0">체크한 유형의 일정만 담깁니다. 시트 1: 일정 목록 · 시트 2: 일자별 현황</p>
@@ -1301,7 +1347,7 @@ function doXlsx(){
   if (!types.length){ $('#formMsg').innerHTML = '<div class="msg err">유형을 하나 이상 고르세요.</div>'; return; }
   const sf = $('#xSt').value;
   const onlySel = $('#xWho').value === 'sel';
-  const rows = staffData().filter(r => (sf==='all' || (sf==='need' ? ['waiting','recheck'].includes(r.st.key) : r.st.key===sf)) && (!onlySel || S.st.sel.has(r.name)));
+  const rows = staffData().filter(r => (sf==='all' || (sf==='need' ? ['waiting','recheck'].includes(r.st.key) : sf==='unsub' ? ['writing','ready'].includes(r.st.key) : r.st.key===sf)) && (!onlySel || S.st.sel.has(r.name)));
   if (!rows.length){ $('#formMsg').innerHTML = '<div class="msg err">조건에 맞는 교사가 없습니다.</div>'; return; }
   const list = [['교사','상태','유형','시작일','시작시각','종료일','종료시각','반복','일수·시간','목적지','사유·목적','국외여행','나이스 메뉴','결재라인','마지막 저장','검토완료 일시']];
   rows.forEach(r => [...r.entries].filter(e => types.includes(e.type)).sort((a,b)=>(a.sd+a.st)<(b.sd+b.st)?-1:1).forEach(e => {
@@ -1465,6 +1511,7 @@ document.addEventListener('click', async ev => {
     case 'unreview': { const n = b.dataset.n; if (await staffCall('staffReview', n, '', true)) toast(`${n} 선생님 검토를 취소했습니다.`); break; }
     case 'xlsx': S.xPreSel = S.st.sel.size > 0; openXlsx(); break;
     case 'planSheet': openPlanSheet(); break;
+    case 'submit': busy(true); try { S.my = await call('submitPlan', S.token); renderTeacher(); toast('제출했습니다. 제출 후에도 수정할 수 있습니다.'); } catch(e){ toast(e.message); } finally { busy(false); } break;
     case 'printPlan': printHTML(planSheetHTML()); break;
     case 'neisList': openNeisList(); break;
     case 'printNeis': printHTML(neisListHTML()); break;
