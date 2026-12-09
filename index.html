@@ -285,7 +285,23 @@ textarea.inp{resize:vertical;min-height:72px}
 .tgroup:hover{background:#e8eeeb}
 .tgroup .gcaret{width:14px;color:var(--accent)}
 .tgroup .gstate{margin-left:auto;font-size:12px;font-weight:600;color:var(--accent)}
-.lctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 20px 0}
+.lctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 20px 4px}
+.stabs{display:flex;gap:4px;border-bottom:2px solid var(--line);position:sticky;top:57px;z-index:15;background:var(--bg);padding-top:6px;margin-bottom:-6px}
+.stabs button{border:0;background:transparent;padding:12px 22px;font-size:16px;font-weight:700;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px;display:inline-flex;align-items:center;gap:8px}
+.stabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.stabs button:hover{color:var(--ink)}
+.stabs em{font-style:normal;font-size:12px;font-weight:700;background:var(--info-bg);color:var(--info);padding:2px 8px;border-radius:999px}
+@media print{.stabs{display:none!important}}
+.vseg{margin-bottom:2px}
+.vseg button{padding:6px 14px;font-size:13px}
+.scal .day{cursor:default}
+.scal .day:hover{border-color:var(--line)}
+.scal .day.filled:hover{border-color:var(--c)}
+.gseg button{padding:9px 16px;font-size:14px;font-weight:700;color:var(--ink);border-color:var(--line2)}
+.gseg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.xsum{font-size:13.5px;margin-bottom:8px}
+.xprev{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.xprev .ttable th{position:sticky;top:0;background:#f7f8f7;z-index:1}
 .lctl>span:first-child{font-size:12.5px;font-weight:700;color:var(--muted);margin-right:2px}
 .lctl .sub{font-size:12px;margin-left:6px}
 .mxleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);align-items:center;background:#f7f8f6;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
@@ -387,7 +403,7 @@ table.matrix tfoot td{font-weight:700;background:#fafbfa}
 <script>
 /* ================= 상태 ================= */
 const S = { pub:null, token:'', role:'', name:'', my:null, all:null, loginRole:'teacher',
-  st:{ filterTypes:null, status:'all', who:'', open:{}, sel:new Set(), onlySel:false }, ui:{ neis:{}, del:null } };
+  st:{ filterTypes:null, status:'all', who:'', open:{}, view:{}, sel:new Set(), onlySel:false }, ui:{ neis:{}, del:null } };
 let P = null;            // 공개 설정
 let HOL = new Map();     // 휴일
 const TYPES = ['근무','41조연수','출장','연가','기타','직접입력'];
@@ -729,7 +745,7 @@ async function boot(){
 }
 async function loadMain(){
   if (S.role === 'teacher'){ S.my = await call('getMyData', S.token); renderTeacher(); }
-  else { S.all = await call('staffGetAll', S.token); setPub(S.all.pub); renderStaff(); }
+  else { S.all = await call('staffGetAll', S.token); setPub(S.all.pub); S.st.gclosed = { todo:true, done:true, un:true, all:true }; S.st.open = {}; store.set('duty_gclosed', JSON.stringify(S.st.gclosed)); renderStaff(); }
 }
 
 /* ================= 로그인 ================= */
@@ -1271,6 +1287,7 @@ function renderStaff(){
   const ko = (a, b) => a.name.localeCompare(b.name, 'ko');
   const shownAll = rows.filter(r => inStatus(r) && (!S.st.who || r.name === S.st.who));
   if (!S.st.sortMode) S.st.sortMode = store.get('duty_sort') || 'group';
+  if (!S.st.tab) S.st.tab = store.get('duty_stab') || 'teachers';
   const byGroup = S.st.sortMode !== 'name';
   const gTodo = shownAll.filter(todo).sort((a, b) => { const x = a.review.submittedAt||a.review.savedAt||'', y = b.review.submittedAt||b.review.savedAt||''; return x < y ? -1 : x > y ? 1 : ko(a, b); });
   const gDone = shownAll.filter(r => r.st.key === 'done').sort(ko);
@@ -1301,7 +1318,11 @@ function renderStaff(){
       <div class="subtot">전체 ${cnt.all}명 · 제출률 ${cnt.all ? Math.round(cnt.sub/cnt.all*100) : 0}%</div>
     </section>
     <section class="tiles">${tile('all','전체 교사')}${tile('unsub','미제출', `작성 중 ${cnt.writing} · 작성 완료 ${cnt.ready}`)}${tile('waiting','검토 대기')}${tile('recheck','재검토')}${tile('done','검토완료')}</section>
-    <section class="card">
+    <nav class="stabs" role="tablist">
+      <button type="button" role="tab" data-act="stab" data-v="teachers" aria-selected="${S.st.tab!=='days'}" class="${S.st.tab!=='days'?'on':''}">교사별 확인${cnt.waiting+cnt.recheck ? `<em>검토 기다림 ${cnt.waiting+cnt.recheck}</em>` : ''}</button>
+      <button type="button" role="tab" data-act="stab" data-v="days" aria-selected="${S.st.tab==='days'}" class="${S.st.tab==='days'?'on':''}">일자별 확인</button>
+    </nav>
+    ${S.st.tab!=='days' ? `<section class="card">
       <div class="sec-h"><div class="toolbar" style="width:100%">
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
           <div class="typefilter" role="group" aria-label="볼 복무 유형">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-ft value="${t}" ${ft.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div>
@@ -1309,15 +1330,15 @@ function renderStaff(){
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="seg sortseg" role="group" aria-label="목록 정렬"><button type="button" data-act="sortMode" data-v="group" class="${byGroup?'on':''}">상태별 구분</button><button type="button" data-act="sortMode" data-v="name" class="${byGroup?'':'on'}">이름순</button></div><select class="inp" id="sWho" aria-label="교사 선택" style="width:auto;min-width:150px;padding:8px 10px"><option value="">전체 교사</option>${rows.map(r => `<option ${r.name===S.st.who?'selected':''}>${esc(r.name)}</option>`).join('')}</select><button class="btn primary" data-act="xlsx">${S.st.sel.size ? `선택한 ${S.st.sel.size}명 엑셀 내려받기` : '엑셀 내려받기'}</button></div>
       </div></div>
-      <div class="lctl"><span>목록</span><button type="button" class="btn ghost sm" data-act="gall" data-v="close">모두 접기</button><button type="button" class="btn ghost sm" data-act="gall" data-v="open">모두 펼치기</button><span class="sub">묶음 제목을 누르면 그 묶음만 접거나 펼칩니다.</span></div>
+      <div class="lctl"><div class="seg gseg" role="group" aria-label="목록 접기·펼치기"><button type="button" data-act="gall" data-v="close" class="${['todo','done','un','all'].every(k => S.st.gclosed[k]) ? 'on' : ''}">▴ 목록 모두 접기</button><button type="button" data-act="gall" data-v="open" class="${!Object.values(S.st.gclosed).some(Boolean) ? 'on' : ''}">▾ 목록 모두 펼치기</button></div><span class="sub">회색 묶음 제목 줄을 누르면 그 묶음만 접거나 펼칩니다.</span></div>
       <div class="sec-b tlist-wrap" style="padding-left:0;padding-right:0;padding-bottom:6px">
         <div class="trow-line"><input type="checkbox" class="selbox" data-selall ${shown.length && shown.every(r => S.st.sel.has(r.name)) ? 'checked' : ''} aria-label="보이는 교사 모두 선택"><div class="trow-h" style="cursor:default;font-size:12px;color:var(--muted);font-weight:600;padding-top:0"><span>교사 ${S.st.sel.size ? `<b style="color:var(--accent)">(${S.st.sel.size}명 선택)</b>` : '<span style="font-weight:400">(체크해서 선택)</span>'}</span><span>상태</span><span class="hide-m">근무일 입력</span><span class="hide-m">마지막 저장</span><span class="hide-m">선택 유형 일정</span></div></div>
         <div class="tlist">${!shown.length ? '<div class="empty-box">해당하는 교사가 없습니다.</div>'
           : byGroup ? grp('todo', '검토 기다림(제출·재검토)', gTodo, '제출한 순서') + grp('done', '검토완료', gDone, '이름순') + grp('un', '작성 중·미제출', gUn, '이름순')
           : grp('all', '전체', shown, '이름순')}</div>
       </div>
-    </section>
-    <section class="card" id="matrixCard">
+    </section>` : ''}
+    ${S.st.tab==='days' ? `<section class="card" id="matrixCard">
       <div class="print-only print-title">${esc(P.school)} ${esc(P.year)}학년도 ${esc(P.term)} 일자별 복무 현황 (${fmtD(P.start)} ~ ${fmtD(P.end)})</div>
       <div class="sec-h"><h2>일자별 현황</h2>
         <div class="noprint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -1337,9 +1358,14 @@ function renderStaff(){
         <p class="sub" style="margin:0">이름 앞 칸을 체크하면 그 교사만 보거나 인쇄·엑셀로 받을 수 있습니다.</p>
       </div>
       <div class="scroll-x" style="border:1px solid var(--line);border-radius:10px">${matrixHTML(mrows, mt)}</div></div>
-    </section>
+    </section>` : ''}
   </main>`;
 
+}
+// 담당자용 달력(읽기 전용): 교사 화면 달력과 같은 모양, 클릭 동작 없음
+function staffCalHTML(r){
+  const cal = monthsHTML(r.entries, r.st.cov).replace(/<button /g, '<div ').replace(/<\/button>/g, '</div>').replace(/ data-act="day"/g, '');
+  return `<div class="scal"><div class="legend" style="margin-bottom:10px">${TYPES.map(t => `<span class="ty-${t}"><i class="sw" style="background:var(--c)"></i>${TMETA[t].label}</span>`).join('')}<span><i class="sw" style="background:var(--abroad)"></i>국외</span><span><i class="sw sw-empty"></i>미입력</span></div><div class="months">${cal}</div><p class="sub" style="margin:10px 0 0">모든 복무 유형을 보여 줍니다. 자세한 시간·사유는 [목록 보기]에서 확인하세요.</p></div>`;
 }
 function trowHTML(r, ft){
   const open = !!S.st.open[r.name];
@@ -1356,13 +1382,15 @@ function trowHTML(r, ft){
       ${r.st.key==='writing' ? `<div class="msg" style="background:#f1f3f2;color:var(--muted);margin:0">아직 근무일 ${r.st.total-r.st.filled}일이 비어 있습니다.</div>` : ''}
       ${r.st.key==='ready' ? `<div class="msg" style="background:#f1f3f2;color:var(--muted);margin:0">모든 근무일을 채웠지만 아직 제출하지 않았습니다.</div>` : ''}
       ${r.review.submittedAt && ['waiting','recheck'].includes(r.st.key) ? `<div style="font-size:12.5px;color:var(--muted)">제출 ${esc(r.review.submittedAt)}</div>` : ''}
+      <div class="seg vseg" role="group" aria-label="보기 방식"><button type="button" data-act="tview" data-n="${esc(r.name)}" data-v="list" class="${S.st.view[r.name]!=='cal'?'on':''}">목록 보기</button><button type="button" data-act="tview" data-n="${esc(r.name)}" data-v="cal" class="${S.st.view[r.name]==='cal'?'on':''}">달력 보기</button></div>
+      ${S.st.view[r.name]==='cal' ? staffCalHTML(r) : `
       <div class="scroll-x"><table class="ttable"><thead><tr><th>유형</th><th>기간</th><th>시간·일수</th><th>반복</th><th>목적지</th><th>사유·목적</th></tr></thead><tbody>
       ${list.length || delSel.length ? list.map(e => {
         const c = df.add.has(e.id) ? 'add' : df.mod.has(e.id) ? 'mod' : '';
         return `<tr class="${c?'chg-'+c:''}"><td><span class="tag ty-${e.type}">${esc(typeLabel(e))}</span>${e.trip?' <span class="tag abroad">국외</span>':''}${c?`<span class="chg ${c}">${c==='add'?'추가':'수정'}</span>`:''}</td><td class="num">${fmtD(e.sd)}${e.sd!==e.ed?' ~ '+fmtD(e.ed):''}</td><td class="num">${esc(e.st)}~${esc(e.et)}<br><span style="color:var(--muted)">${esc(durText(e))}</span></td><td>${esc(repText(e)||'–')}</td><td>${esc(e.place||'–')}</td><td>${esc(e.reason||'–')}</td></tr>`;
       }).join('') + delSel.map(e => `<tr class="chg-del"><td><span class="tag ty-${e.type}">${esc(typeLabel(e))}</span><span class="chg del">삭제</span></td><td>${fmtD(e.sd)}${e.sd!==e.ed?' ~ '+fmtD(e.ed):''}</td><td>${esc(e.st)}~${esc(e.et)}</td><td>${esc(repText(e)||'–')}</td><td>${esc(e.place||'–')}</td><td>${esc(e.reason||'–')}</td></tr>`).join('')
       : `<tr><td colspan="6" style="color:var(--muted)">선택한 유형의 일정이 없습니다.</td></tr>`}
-      </tbody></table></div>
+      </tbody></table></div>`}
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         ${r.st.key==='done' ? `<span style="font-size:13px;color:var(--ok);align-self:center">검토완료 ${esc(r.review.reviewedAt)}</span><button class="btn sm" data-act="unreview" data-n="${esc(r.name)}">검토 취소</button>`
           : `<button class="btn primary sm" data-act="review" data-n="${esc(r.name)}" ${['writing','ready'].includes(r.st.key)?'disabled title="교사가 제출해야 검토할 수 있습니다"':''}>검토완료</button>`}
@@ -1431,17 +1459,38 @@ function openXlsx(){
         <option value="all">전체</option><option value="need">검토 대기·재검토</option><option value="done">검토완료</option><option value="unsub">미제출</option></select></div>
       <div class="field"><label for="xWho">대상 교사</label><select class="inp" id="xWho">
         <option value="all">전체 교사</option><option value="sel" ${S.st.sel.size?'':'disabled'} ${S.xPreSel && S.st.sel.size?'selected':''}>체크한 교사 (${S.st.sel.size}명)</option></select></div>
-      <p style="font-size:13px;color:var(--muted);margin:0">체크한 유형의 일정만 담깁니다. 시트 1: 일정 목록 · 시트 2: 일자별 현황</p>
+      <label class="sub" style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:-4px 0 14px;font-size:13.5px;color:var(--ink)"><input type="checkbox" id="xHas" checked>고른 유형의 일정이 있는 교사만 담기 <span class="sub">(예: 출장을 고르면 출장 있는 교사만)</span></label>
+      <div class="field"><span class="lbl">미리보기 <span class="hint">내려받을 내용을 먼저 확인하세요. 시트 1: 일정 목록 · 시트 2: 일자별 현황</span></span><div id="xPrev"></div></div>
       <div id="formMsg"></div>
     </div>
-    <div class="modal-f"><span></span><div class="r"><button class="btn" data-act="close">취소</button><button class="btn primary" data-act="xGo">내려받기</button></div></div>`);
+    <div class="modal-f"><span></span><div class="r"><button class="btn" data-act="close">취소</button><button class="btn primary" data-act="xGo">이대로 내려받기</button></div></div>`, true);
+  xlsxPreview();
+}
+function xlsxSel(){
+  const types = [...document.querySelectorAll('[data-xt]:checked')].map(x => x.value);
+  const sf = $('#xSt').value, onlySel = $('#xWho').value === 'sel', has = $('#xHas') && $('#xHas').checked;
+  let rows = staffData().filter(r => (sf==='all' || (sf==='need' ? ['waiting','recheck'].includes(r.st.key) : sf==='unsub' ? ['writing','ready'].includes(r.st.key) : r.st.key===sf)) && (!onlySel || S.st.sel.has(r.name)));
+  if (has) rows = rows.filter(r => r.entries.some(e => types.includes(e.type)));
+  rows.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const items = [];
+  rows.forEach(r => [...r.entries].filter(e => types.includes(e.type)).sort((a,b)=>(a.sd+a.st)<(b.sd+b.st)?-1:1).forEach(e => items.push({ r, e })));
+  return { types, rows, items };
+}
+function xlsxPreview(){
+  const box = $('#xPrev'); if (!box) return;
+  const { types, rows, items } = xlsxSel();
+  if (!types.length){ box.innerHTML = '<div class="msg err" style="margin:0">유형을 하나 이상 고르세요.</div>'; return; }
+  if (!rows.length){ box.innerHTML = '<div class="msg" style="background:#f3f5f4;color:var(--muted);margin:0">조건에 맞는 교사가 없습니다.</div>'; return; }
+  const noItems = rows.filter(r => !r.entries.some(e => types.includes(e.type)));
+  box.innerHTML = `<div class="xsum"><b>교사 ${rows.length}명</b> · 일정 <b>${items.length}건</b>${noItems.length ? ` · 고른 유형 일정이 없는 교사 ${noItems.length}명 포함` : ''}</div>
+    <div class="xprev"><table class="ttable"><thead><tr><th>교사</th><th>상태</th><th>유형</th><th>기간</th><th>시간·일수</th><th>목적지</th><th>사유·목적</th></tr></thead><tbody>
+    ${items.length ? items.map(({ r, e }) => `<tr><td><b>${esc(r.name)}</b></td><td><span class="pill st-${r.st.key}">${r.st.label}</span></td><td><span class="tag ty-${e.type}">${esc(typeLabel(e))}</span>${e.trip?' <span class="tag abroad">국외</span>':''}</td><td class="num">${fmtD(e.sd)}${e.sd!==e.ed?' ~ '+fmtD(e.ed):''}</td><td class="num">${esc(e.st)}~${esc(e.et)}<br><span style="color:var(--muted)">${esc(durText(e))}</span></td><td>${esc(e.place||'–')}</td><td>${esc(e.reason||'–')}</td></tr>`).join('')
+      : '<tr><td colspan="7" style="color:var(--muted)">담길 일정이 없습니다.</td></tr>'}
+    </tbody></table></div>`;
 }
 function doXlsx(){
-  const types = [...document.querySelectorAll('[data-xt]:checked')].map(x => x.value);
+  const { types, rows } = xlsxSel();
   if (!types.length){ $('#formMsg').innerHTML = '<div class="msg err">유형을 하나 이상 고르세요.</div>'; return; }
-  const sf = $('#xSt').value;
-  const onlySel = $('#xWho').value === 'sel';
-  const rows = staffData().filter(r => (sf==='all' || (sf==='need' ? ['waiting','recheck'].includes(r.st.key) : sf==='unsub' ? ['writing','ready'].includes(r.st.key) : r.st.key===sf)) && (!onlySel || S.st.sel.has(r.name)));
   if (!rows.length){ $('#formMsg').innerHTML = '<div class="msg err">조건에 맞는 교사가 없습니다.</div>'; return; }
   const list = [['교사','상태','유형','시작일','시작시각','종료일','종료시각','반복','일수·시간','목적지','사유·목적','국외여행','나이스 메뉴','결재라인','마지막 저장','검토완료 일시']];
   rows.forEach(r => [...r.entries].filter(e => types.includes(e.type)).sort((a,b)=>(a.sd+a.st)<(b.sd+b.st)?-1:1).forEach(e => {
@@ -1604,6 +1653,8 @@ document.addEventListener('click', async ev => {
     case 'reload': busy(true); try { S.all = await call('staffGetAll', S.token); setPub(S.all.pub); renderStaff(); toast('최신 내용으로 바꿨습니다.'); } catch(e){ toast(e.message); } finally { busy(false); } break;
     case 'sfilter': S.st.status = b.dataset.v; renderStaff(); break;
     case 'sortMode': S.st.sortMode = b.dataset.v; store.set('duty_sort', b.dataset.v); renderStaff(); break;
+    case 'stab': S.st.tab = b.dataset.v; store.set('duty_stab', b.dataset.v); renderStaff(); window.scrollTo({ top: Math.min(window.scrollY, ($('.stabs') ? $('.stabs').offsetTop - 70 : 0)) }); break;
+    case 'tview': S.st.view[b.dataset.n] = b.dataset.v; renderStaff(); break;
     case 'gtoggle': { const g = b.dataset.g; S.st.gclosed[g] = !S.st.gclosed[g]; store.set('duty_gclosed', JSON.stringify(S.st.gclosed)); renderStaff(); break; }
     case 'gall': { const close = b.dataset.v === 'close'; S.st.gclosed = close ? { todo:true, done:true, un:true, all:true } : {}; if (close) S.st.open = {}; store.set('duty_gclosed', JSON.stringify(S.st.gclosed)); renderStaff(); break; }
     case 'topen': S.st.open[b.dataset.n] = !S.st.open[b.dataset.n]; renderStaff(); break;
@@ -1631,6 +1682,7 @@ document.addEventListener('change', ev => {
   if (t.matches('[data-selt]')){ t.checked ? S.st.sel.add(t.dataset.selt) : S.st.sel.delete(t.dataset.selt); if (!S.st.sel.size) S.st.onlySel = false; renderStaff(); return; }
   if (t.matches('[data-selall]')){ const names = t.closest('.tlist-wrap') ? [...document.querySelectorAll('.tlist [data-selt]')].map(x => x.dataset.selt) : staffData().map(r => r.name); if (t.checked) names.forEach(n => S.st.sel.add(n)); else { S.st.sel.clear(); S.st.onlySel = false; } renderStaff(); return; }
   if (t.id === 'onlySel'){ S.st.onlySel = t.checked; renderStaff(); return; }
+  if (t.matches('[data-xt]') || ['xSt','xWho','xHas'].includes(t.id)){ xlsxPreview(); return; }
   if (t.matches('[data-mt]')){
     S.st.mxTypes = [...document.querySelectorAll('[data-mt]:checked')].map(x => x.value);
     store.set('duty_mxtypes', S.st.mxTypes.join(',')); renderStaff(); return;
