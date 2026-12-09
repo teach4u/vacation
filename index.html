@@ -286,6 +286,13 @@ textarea.inp{resize:vertical;min-height:72px}
 .tgroup .gcaret{width:14px;color:var(--accent)}
 .tgroup .gstate{margin-left:auto;font-size:12px;font-weight:600;color:var(--accent)}
 .lctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 20px 4px}
+.mxwrap{max-height:min(68vh,680px);overflow:auto}
+.mxwrap table.matrix thead th{position:sticky;top:0;z-index:3}
+.mxwrap table.matrix thead th.nm{left:0;z-index:5}
+.mxwrap table.matrix tbody td.nm{z-index:2}
+.mxwrap table.matrix tfoot td{position:sticky;bottom:0;z-index:3;box-shadow:0 -1px 0 var(--line2)}
+.mxwrap table.matrix tfoot td.nm{left:0;z-index:5}
+@media print{.mxwrap{max-height:none!important;overflow:visible!important}.mxwrap table.matrix thead th,.mxwrap table.matrix tfoot td{position:static!important}}
 .stabs{display:flex;gap:4px;border-bottom:2px solid var(--line);position:sticky;top:57px;z-index:15;background:var(--bg);padding-top:6px;margin-bottom:-6px}
 .stabs button{border:0;background:transparent;padding:12px 22px;font-size:16px;font-weight:700;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px;display:inline-flex;align-items:center;gap:8px}
 .stabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
@@ -1357,7 +1364,7 @@ function renderStaff(){
         </div>
         <p class="sub" style="margin:0">이름 앞 칸을 체크하면 그 교사만 보거나 인쇄·엑셀로 받을 수 있습니다.</p>
       </div>
-      <div class="scroll-x" style="border:1px solid var(--line);border-radius:10px">${matrixHTML(mrows, mt)}</div></div>
+      <div class="scroll-x mxwrap" style="border:1px solid var(--line);border-radius:10px">${matrixHTML(mrows, mt)}</div></div>
     </section>` : ''}
   </main>`;
 
