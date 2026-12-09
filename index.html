@@ -281,7 +281,24 @@ textarea.inp{resize:vertical;min-height:72px}
 .subtrack i{display:block;height:100%;background:var(--accent);border-radius:999px}
 .subtot{grid-column:1/-1;font-size:12.5px;color:var(--muted);text-align:center}
 .sortseg button{padding:8px 12px;font-size:13px}
-.tgroup{padding:10px 20px 6px;font-size:12px;font-weight:700;color:var(--muted);background:#f7f8f6;border-top:1px solid var(--line);letter-spacing:.02em}
+.tgroup{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);padding:11px 20px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);background:#f1f4f2;letter-spacing:.01em;cursor:pointer}
+.tgroup:hover{background:#e8eeeb}
+.tgroup .gcaret{width:14px;color:var(--accent)}
+.tgroup .gstate{margin-left:auto;font-size:12px;font-weight:600;color:var(--accent)}
+.lctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 20px 0}
+.lctl>span:first-child{font-size:12.5px;font-weight:700;color:var(--muted);margin-right:2px}
+.lctl .sub{font-size:12px;margin-left:6px}
+.mxleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);align-items:center;background:#f7f8f6;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.mxleg span{display:inline-flex;align-items:center;gap:5px}
+.mxleg .lg{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:20px;padding:0 4px;border-radius:4px;font-size:11px;font-weight:800;border:1px solid var(--line);background:var(--surface)}
+.mxleg .lg[class*="ty-"]{background:var(--cb);color:var(--c);border-color:transparent}
+.mxleg .lg.miss{color:var(--err)}
+.mxleg .lg.dot{color:var(--faint)}
+.mxleg .lg.off{background:#f1f2f0}
+.mxleg .lg.ab{box-shadow:inset 0 -3px 0 var(--abroad);color:var(--leave);background:var(--leave-bg);border-color:transparent}
+.mxleg .lg.two{background:linear-gradient(90deg,var(--trip-mix) 0 50%,var(--t41-mix) 50% 100%);border-color:transparent;gap:3px}
+.mxleg .lg.two i{font-style:normal}
+.mxleg .lg.num{background:#fafbfa}
 .tile.k-writing b{color:#5d686d} .tile.k-waiting b{color:var(--info)} .tile.k-recheck b{color:var(--warn)} .tile.k-done b{color:var(--ok)}
 @media (max-width:760px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
@@ -289,6 +306,7 @@ textarea.inp{resize:vertical;min-height:72px}
 .typefilter label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;cursor:pointer;background:var(--surface);color:var(--muted)}
 .typefilter label:has(input:checked){background:var(--cb);border-color:var(--c);color:var(--c)}
 .typefilter input{position:absolute;opacity:0;width:1px;height:1px}
+.typefilter label:has(input:checked)::before{content:"✓";font-weight:800}
 .tlist{display:flex;flex-direction:column}
 .trow{border-top:1px solid var(--line)}
 .trow:first-child{border-top:0}
@@ -1258,7 +1276,11 @@ function renderStaff(){
   const gDone = shownAll.filter(r => r.st.key === 'done').sort(ko);
   const gUn = shownAll.filter(r => ['writing','ready'].includes(r.st.key)).sort(ko);
   const shown = byGroup ? [...gTodo, ...gDone, ...gUn] : [...shownAll].sort(ko);
-  const grp = (title, list, note) => list.length ? `<div class="tgroup">${title} ${list.length}명 · ${note}</div>` + list.map(r => trowHTML(r, ft)).join('') : '';
+  if (!S.st.gclosed){ try { S.st.gclosed = JSON.parse(store.get('duty_gclosed') || '{}'); } catch(e){ S.st.gclosed = {}; } }
+  const grp = (key, title, list, note) => { if (!list.length) return ''; const closed = !!S.st.gclosed[key];
+    return `<button type="button" class="tgroup" data-act="gtoggle" data-g="${key}" aria-expanded="${!closed}"><span class="gcaret">${closed ? '▸' : '▾'}</span>${title} ${list.length}명 · ${note}<span class="gstate">${closed ? '펼치기' : '접기'}</span></button>` + (closed ? '' : list.map(r => trowHTML(r, ft)).join('')); };
+  if (!S.st.mxTypes){ const s = store.get('duty_mxtypes'); S.st.mxTypes = s ? s.split(',').filter(x => TYPES.includes(x)) : [...ft]; }
+  const mt = S.st.mxTypes;
   const mrows = S.st.onlySel && S.st.sel.size ? rows.filter(r => S.st.sel.has(r.name)) : rows;
   const tile = (k, label, sub) => `<button class="tile k-${k} ${S.st.status===k?'on':''}" data-act="sfilter" data-v="${k}"><span>${label}</span><b>${cnt[k]}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
   $('#app').innerHTML = topbar(`
@@ -1283,15 +1305,16 @@ function renderStaff(){
       <div class="sec-h"><div class="toolbar" style="width:100%">
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
           <div class="typefilter" role="group" aria-label="볼 복무 유형">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-ft value="${t}" ${ft.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div>
-          <span class="sub" style="font-size:12.5px">켜 둔 유형의 일정만 '선택 유형 일정' 건수, 펼친 일정 표, 일자별 현황, 엑셀에 나타납니다. 교사 목록은 그대로입니다.</span>
+          <span class="sub" style="font-size:12.5px">켜 둔 유형의 일정만 '선택 유형 일정' 건수, 펼친 일정 표, 엑셀에 나타납니다. 교사 목록은 그대로입니다. (일자별 현황은 아래에서 따로 고릅니다)</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="seg sortseg" role="group" aria-label="목록 정렬"><button type="button" data-act="sortMode" data-v="group" class="${byGroup?'on':''}">상태별 구분</button><button type="button" data-act="sortMode" data-v="name" class="${byGroup?'':'on'}">이름순</button></div><select class="inp" id="sWho" aria-label="교사 선택" style="width:auto;min-width:150px;padding:8px 10px"><option value="">전체 교사</option>${rows.map(r => `<option ${r.name===S.st.who?'selected':''}>${esc(r.name)}</option>`).join('')}</select><button class="btn primary" data-act="xlsx">${S.st.sel.size ? `선택한 ${S.st.sel.size}명 엑셀 내려받기` : '엑셀 내려받기'}</button></div>
       </div></div>
+      <div class="lctl"><span>목록</span><button type="button" class="btn ghost sm" data-act="gall" data-v="close">모두 접기</button><button type="button" class="btn ghost sm" data-act="gall" data-v="open">모두 펼치기</button><span class="sub">묶음 제목을 누르면 그 묶음만 접거나 펼칩니다.</span></div>
       <div class="sec-b tlist-wrap" style="padding-left:0;padding-right:0;padding-bottom:6px">
         <div class="trow-line"><input type="checkbox" class="selbox" data-selall ${shown.length && shown.every(r => S.st.sel.has(r.name)) ? 'checked' : ''} aria-label="보이는 교사 모두 선택"><div class="trow-h" style="cursor:default;font-size:12px;color:var(--muted);font-weight:600;padding-top:0"><span>교사 ${S.st.sel.size ? `<b style="color:var(--accent)">(${S.st.sel.size}명 선택)</b>` : '<span style="font-weight:400">(체크해서 선택)</span>'}</span><span>상태</span><span class="hide-m">근무일 입력</span><span class="hide-m">마지막 저장</span><span class="hide-m">선택 유형 일정</span></div></div>
         <div class="tlist">${!shown.length ? '<div class="empty-box">해당하는 교사가 없습니다.</div>'
-          : byGroup ? grp('검토 기다림(제출·재검토)', gTodo, '제출한 순서') + grp('검토완료', gDone, '이름순') + grp('작성 중·미제출', gUn, '이름순')
-          : `<div class="tgroup">전체 ${shown.length}명 · 이름순</div>` + shown.map(r => trowHTML(r, ft)).join('')}</div>
+          : byGroup ? grp('todo', '검토 기다림(제출·재검토)', gTodo, '제출한 순서') + grp('done', '검토완료', gDone, '이름순') + grp('un', '작성 중·미제출', gUn, '이름순')
+          : grp('all', '전체', shown, '이름순')}</div>
       </div>
     </section>
     <section class="card" id="matrixCard">
@@ -1303,8 +1326,17 @@ function renderStaff(){
           <button class="btn sm" data-act="mxPrint">인쇄</button>
           <button class="btn sm" data-act="mxXlsx" ${S.st.sel.size?'':'disabled'}>체크한 교사 엑셀</button>
         </div></div>
-      <div class="sec-b"><p class="sub noprint" style="margin:0 0 10px">선택한 유형만 글자로 표시 · 맨 아래 숫자는 그날 학교 근무 인원 · 이름 앞 칸을 체크하면 그 교사만 보거나 인쇄·엑셀로 받을 수 있습니다.</p>
-      <div class="scroll-x" style="border:1px solid var(--line);border-radius:10px">${matrixHTML(mrows, ft)}</div></div>
+      <div class="sec-b">
+      <div class="noprint" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="sub" style="font-weight:700">표에 표시할 복무</span>
+          <div class="typefilter" role="group" aria-label="일자별 현황에 표시할 복무">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-mt value="${t}" ${mt.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div></div>
+        <div class="mxleg">
+          <span><b class="lg ty-41조연수">41</b>41조 연수</span><span><b class="lg ty-출장">출</b>출장</span><span><b class="lg ty-연가">연</b>연가</span><span><b class="lg ty-기타">기</b>기타(주말·공휴일)</span><span><b class="lg ty-근무">근</b>학교 근무</span><span><b class="lg ty-직접입력">병</b>직접입력(유형 이름 첫 글자)</span>
+          <span><b class="lg miss">!</b>근무일인데 아직 비어 있음(미입력)</span><span><b class="lg dot">·</b>표시하지 않은 복무로 채워진 날</span><span><b class="lg off"></b>주말·휴일</span><span><b class="lg ab">연</b>빨간 밑줄: 국외여행</span><span><b class="lg two"><i style="color:var(--trip)">출</i><i style="color:var(--t41)">41</i></b>두 색: 같은 날 여러 복무</span><span><b class="lg num">3</b>맨 아래 숫자: 그날 학교 근무 인원</span>
+        </div>
+        <p class="sub" style="margin:0">이름 앞 칸을 체크하면 그 교사만 보거나 인쇄·엑셀로 받을 수 있습니다.</p>
+      </div>
+      <div class="scroll-x" style="border:1px solid var(--line);border-radius:10px">${matrixHTML(mrows, mt)}</div></div>
     </section>
   </main>`;
 
@@ -1572,6 +1604,8 @@ document.addEventListener('click', async ev => {
     case 'reload': busy(true); try { S.all = await call('staffGetAll', S.token); setPub(S.all.pub); renderStaff(); toast('최신 내용으로 바꿨습니다.'); } catch(e){ toast(e.message); } finally { busy(false); } break;
     case 'sfilter': S.st.status = b.dataset.v; renderStaff(); break;
     case 'sortMode': S.st.sortMode = b.dataset.v; store.set('duty_sort', b.dataset.v); renderStaff(); break;
+    case 'gtoggle': { const g = b.dataset.g; S.st.gclosed[g] = !S.st.gclosed[g]; store.set('duty_gclosed', JSON.stringify(S.st.gclosed)); renderStaff(); break; }
+    case 'gall': { const close = b.dataset.v === 'close'; S.st.gclosed = close ? { todo:true, done:true, un:true, all:true } : {}; if (close) S.st.open = {}; store.set('duty_gclosed', JSON.stringify(S.st.gclosed)); renderStaff(); break; }
     case 'topen': S.st.open[b.dataset.n] = !S.st.open[b.dataset.n]; renderStaff(); break;
     case 'review': { const n = b.dataset.n; const r = S.all.reviews[n] || {}; if (await staffCall('staffReview', n, r.savedAt || '', false)) toast(`${n} 선생님 검토완료`); break; }
     case 'unreview': { const n = b.dataset.n; if (await staffCall('staffReview', n, '', true)) toast(`${n} 선생님 검토를 취소했습니다.`); break; }
@@ -1597,6 +1631,10 @@ document.addEventListener('change', ev => {
   if (t.matches('[data-selt]')){ t.checked ? S.st.sel.add(t.dataset.selt) : S.st.sel.delete(t.dataset.selt); if (!S.st.sel.size) S.st.onlySel = false; renderStaff(); return; }
   if (t.matches('[data-selall]')){ const names = t.closest('.tlist-wrap') ? [...document.querySelectorAll('.tlist [data-selt]')].map(x => x.dataset.selt) : staffData().map(r => r.name); if (t.checked) names.forEach(n => S.st.sel.add(n)); else { S.st.sel.clear(); S.st.onlySel = false; } renderStaff(); return; }
   if (t.id === 'onlySel'){ S.st.onlySel = t.checked; renderStaff(); return; }
+  if (t.matches('[data-mt]')){
+    S.st.mxTypes = [...document.querySelectorAll('[data-mt]:checked')].map(x => x.value);
+    store.set('duty_mxtypes', S.st.mxTypes.join(',')); renderStaff(); return;
+  }
   if (t.matches('[data-ft]')){
     S.st.filterTypes = [...document.querySelectorAll('[data-ft]:checked')].map(x => x.value);
     store.set('duty_ftypes', S.st.filterTypes.join(',')); renderStaff(); return;
