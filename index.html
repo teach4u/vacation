@@ -299,6 +299,10 @@ textarea.inp{resize:vertical;min-height:72px}
 .stabs button:hover{color:var(--ink)}
 .stabs em{font-style:normal;font-size:12px;font-weight:700;background:var(--info-bg);color:var(--info);padding:2px 8px;border-radius:999px}
 @media print{.stabs{display:none!important}}
+.hbadge{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 6px;margin-right:4px;font-variant-numeric:tabular-nums}
+.hero .meta .hours{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hero .meta .hours em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 6px}
+.hero .meta .hours .btn{padding:4px 10px;font-size:12.5px}
 .vseg{margin-bottom:2px}
 .vseg button{padding:6px 14px;font-size:13px}
 .scal .day{cursor:default}
@@ -469,7 +473,14 @@ function call(fn, ...args){
 let toastT;
 function toast(m){ const t=$('#toast'); t.textContent=m; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true, 3000); }
 function busy(on){ $('#busy').hidden = !on; }
-function setPub(p){ P = p; HOL = new Map((p.holidays||[]).map(h => [h.date, h.name])); }
+function setPub(p){ P = p; P.schoolWs = p.ws; P.schoolWe = p.we; HOL = new Map((p.holidays||[]).map(h => [h.date, h.name])); }
+// 교사별 근무시간(교사명단 D·E열). 그 교사의 계산을 할 때만 P.ws/P.we를 잠시 바꿈
+function hoursFor(name){ return (S.all && S.all.hours && S.all.hours[name]) || null; }
+function withHours(name, fn){
+  const h = hoursFor(name); if (!h) return fn();
+  const o = [P.ws, P.we]; P.ws = h.ws; P.we = h.we;
+  try { return fn(); } finally { P.ws = o[0]; P.we = o[1]; }
+}
 
 /* ================= 복무 계산 ================= */
 // 일정 → [날짜, 시작분, 끝분] 목록
@@ -757,6 +768,7 @@ async function loadMain(){
 
 /* ================= 로그인 ================= */
 function renderLogin(msg){
+  if (P.schoolWs){ P.ws = P.schoolWs; P.we = P.schoolWe; }
   const dl = P.deadline ? fmtD(P.deadline) : '–';
   const last = store.get('duty_last') || '';
   $('#app').innerHTML = `
@@ -829,6 +841,7 @@ function ddayHTML(){
   return `<span class="dday-l">입력 마감</span><span class="dday">${big}</span><span class="dday-s">${fmtK(P.deadline)}${n<0?' 지남 · 수정은 계속 가능':''}</span>`;
 }
 function renderTeacher(){
+  if (S.my && S.my.hours && S.my.hours.ws){ P.ws = S.my.hours.ws; P.we = S.my.hours.we; }
   const { entries, trips, review } = S.my;
   const st = statusOf(entries, review);
   const pct = st.total ? Math.round(st.filled / st.total * 100) : 100;
@@ -849,7 +862,7 @@ function renderTeacher(){
       <div class="hero-main">
         <span class="pill st-${st.key}">${st.label}</span>
         <h1>${esc(S.name)} 선생님의 ${esc(P.term)} 복무계획</h1>
-        <div class="meta"><span>방학 기간 <b>${fmtD(P.start)} ~ ${fmtD(P.end)}</b></span><span>기본 근무 <b>${esc(P.ws)}~${esc(P.we)}</b></span></div>
+        <div class="meta"><span>방학 기간 <b>${fmtD(P.start)} ~ ${fmtD(P.end)}</b></span><span class="hours">기본 근무 <b>${esc(P.ws)}~${esc(P.we)}</b>${S.my.hours && S.my.hours.custom ? '<em>개인 설정</em>' : ''}<button type="button" class="btn sm" data-act="hours">기본 근무시간 변경</button></span></div>
         <div class="progress" aria-label="입력 진행률"><i style="width:${pct}%"></i></div>
         <div class="progress-txt"><span>근무일 <b class="num">${st.filled}</b> / ${st.total}일 입력</span><span>${st.total-st.filled ? `<b class="num">${st.total-st.filled}</b>일 남음` : '모든 근무일을 채웠습니다'}</span></div>
         <div class="hero-actions">
@@ -1266,7 +1279,7 @@ function staffData(){
     const entries = A.entries.filter(e => e.teacher === n);
     const trips = A.trips.filter(t => t.teacher === n);
     const review = A.reviews[n] || { savedAt:'', reviewedAt:'', submittedAt:'', snapshot:null };
-    return { name:n, entries, trips, review, st: statusOf(entries, review) };
+    return { name:n, entries, trips, review, hours: hoursFor(n), st: withHours(n, () => statusOf(entries, review)) };
   });
 }
 function getFilter(){
@@ -1370,11 +1383,13 @@ function renderStaff(){
 
 }
 // 담당자용 달력(읽기 전용): 교사 화면 달력과 같은 모양, 클릭 동작 없음
-function staffCalHTML(r){
+function staffCalHTML(r){ return withHours(r.name, () => staffCalHTML0(r)); }
+function staffCalHTML0(r){
   const cal = monthsHTML(r.entries, r.st.cov).replace(/<button /g, '<div ').replace(/<\/button>/g, '</div>').replace(/ data-act="day"/g, '');
   return `<div class="scal"><div class="legend" style="margin-bottom:10px">${TYPES.map(t => `<span class="ty-${t}"><i class="sw" style="background:var(--c)"></i>${TMETA[t].label}</span>`).join('')}<span><i class="sw" style="background:var(--abroad)"></i>국외</span><span><i class="sw sw-empty"></i>미입력</span></div><div class="months">${cal}</div><p class="sub" style="margin:10px 0 0">모든 복무 유형을 보여 줍니다. 자세한 시간·사유는 [목록 보기]에서 확인하세요.</p></div>`;
 }
-function trowHTML(r, ft){
+function trowHTML(r, ft){ return withHours(r.name, () => trowHTML0(r, ft)); }
+function trowHTML0(r, ft){
   const open = !!S.st.open[r.name];
   const sel = r.entries.filter(e => ft.includes(e.type));
   const pct = r.st.total ? Math.round(r.st.filled/r.st.total*100) : 100;
@@ -1404,7 +1419,7 @@ function trowHTML(r, ft){
       </div></div>`;
   }
   return `<div class="trow"><div class="trow-line"><input type="checkbox" class="selbox" data-selt="${esc(r.name)}" ${S.st.sel.has(r.name)?'checked':''} aria-label="${esc(r.name)} 선택"><button class="trow-h" data-act="topen" data-n="${esc(r.name)}" aria-expanded="${open}" title="눌러서 일정 펼치기/접기">
-      <span class="nm">${esc(r.name)} <span class="caret">${open?'▴ 접기':'▾ 펼치기'}</span></span>
+      <span class="nm">${esc(r.name)} ${r.hours ? `<span class="hbadge" title="이 교사의 근무시간">${esc(r.hours.ws)}~${esc(r.hours.we)}</span>` : ''}<span class="caret">${open?'▴ 접기':'▾ 펼치기'}</span></span>
       <span><span class="pill st-${r.st.key}">${r.st.label}</span></span>
       <span class="hide-m" style="display:flex;gap:8px;align-items:center"><span class="mini" style="flex:1"><i style="width:${pct}%"></i></span><span class="num" style="font-size:12.5px;color:var(--muted)">${r.st.filled}/${r.st.total}</span></span>
       <span class="hide-m num" style="font-size:13px;color:var(--muted)">${esc(r.review.savedAt || '–')}</span>
@@ -1427,7 +1442,7 @@ function matrixHTML(rows, ft){
       const vis = es.filter(e => ft.includes(e.type));
       if (isOff(d)){
         if (!vis.length) return `<td class="off"></td>`;
-      } else if (!es.length || gaps(ivs, ws, we).length){
+      } else if (!es.length || gaps(ivs, r.hours ? M(r.hours.ws) : ws, r.hours ? M(r.hours.we) : we).length){
         if (!vis.length) return `<td class="miss" title="미입력">!</td>`;
       }
       if (!vis.length) return `<td style="color:var(--faint)">·</td>`;
@@ -1491,7 +1506,7 @@ function xlsxPreview(){
   const noItems = rows.filter(r => !r.entries.some(e => types.includes(e.type)));
   box.innerHTML = `<div class="xsum"><b>교사 ${rows.length}명</b> · 일정 <b>${items.length}건</b>${noItems.length ? ` · 고른 유형 일정이 없는 교사 ${noItems.length}명 포함` : ''}</div>
     <div class="xprev"><table class="ttable"><thead><tr><th>교사</th><th>상태</th><th>유형</th><th>기간</th><th>시간·일수</th><th>목적지</th><th>사유·목적</th></tr></thead><tbody>
-    ${items.length ? items.map(({ r, e }) => `<tr><td><b>${esc(r.name)}</b></td><td><span class="pill st-${r.st.key}">${r.st.label}</span></td><td><span class="tag ty-${e.type}">${esc(typeLabel(e))}</span>${e.trip?' <span class="tag abroad">국외</span>':''}</td><td class="num">${fmtD(e.sd)}${e.sd!==e.ed?' ~ '+fmtD(e.ed):''}</td><td class="num">${esc(e.st)}~${esc(e.et)}<br><span style="color:var(--muted)">${esc(durText(e))}</span></td><td>${esc(e.place||'–')}</td><td>${esc(e.reason||'–')}</td></tr>`).join('')
+    ${items.length ? items.map(({ r, e }) => `<tr><td><b>${esc(r.name)}</b></td><td><span class="pill st-${r.st.key}">${r.st.label}</span></td><td><span class="tag ty-${e.type}">${esc(typeLabel(e))}</span>${e.trip?' <span class="tag abroad">국외</span>':''}</td><td class="num">${fmtD(e.sd)}${e.sd!==e.ed?' ~ '+fmtD(e.ed):''}</td><td class="num">${esc(e.st)}~${esc(e.et)}<br><span style="color:var(--muted)">${esc(withHours(r.name, () => durText(e)))}</span></td><td>${esc(e.place||'–')}</td><td>${esc(e.reason||'–')}</td></tr>`).join('')
       : '<tr><td colspan="7" style="color:var(--muted)">담길 일정이 없습니다.</td></tr>'}
     </tbody></table></div>`;
 }
@@ -1502,7 +1517,7 @@ function doXlsx(){
   const list = [['교사','상태','유형','시작일','시작시각','종료일','종료시각','반복','일수·시간','목적지','사유·목적','국외여행','나이스 메뉴','결재라인','마지막 저장','검토완료 일시']];
   rows.forEach(r => [...r.entries].filter(e => types.includes(e.type)).sort((a,b)=>(a.sd+a.st)<(b.sd+b.st)?-1:1).forEach(e => {
     const g = guideOf(e.type) || {};
-    list.push([r.name, r.st.label, typeLabel(e), e.sd, e.st, e.ed, e.et, repText(e) || '-', durText(e), e.place, e.reason, e.trip ? 'O' : '', g.menu || '', g.line || '', r.review.savedAt || '', r.st.key==='done' ? r.review.reviewedAt : '']);
+    list.push([r.name, r.st.label, typeLabel(e), e.sd, e.st, e.ed, e.et, repText(e) || '-', withHours(r.name, () => durText(e)), e.place, e.reason, e.trip ? 'O' : '', g.menu || '', g.line || '', r.review.savedAt || '', r.st.key==='done' ? r.review.reviewedAt : '']);
   }));
   const days = range(P.start, P.end);
   const mx = [['교사','상태', ...days.map(d => `${+d.slice(5,7)}/${+d.slice(8)}(${WD[dow(d)]})`)]];
@@ -1578,6 +1593,25 @@ function openPw(){
     <div class="modal-f"><span></span><div class="r"><button class="btn" data-act="close">취소</button><button class="btn primary" data-act="pwSave">변경</button></div></div>`);
 }
 
+/* 기본 근무시간 변경 */
+function openHours(){ renderHoursForm(P.ws, P.we); }
+function renderHoursForm(ws, we){
+  const sw = P.schoolWs || P.ws, se = P.schoolWe || P.we;
+  openModal(`
+    <div class="modal-h"><h3>기본 근무시간 변경</h3><button class="btn ghost sm" data-act="close">닫기</button></div>
+    <div class="modal-b">
+      <p style="margin:0 0 14px;font-size:14px">학교 기본 근무시간은 <b>${esc(sw)}~${esc(se)}</b>입니다. 본인의 근무시간이 다를 때만 바꾸고 저장하세요.</p>
+      <div class="field"><span class="lbl">나의 기본 근무시간</span><div class="timepick">${timeSel('hS', ws)} <span>~</span> ${timeSel('hE', we)}</div>
+        <div style="margin-top:10px"><button type="button" class="btn sm" data-act="hDef">학교 기본(${esc(sw)}~${esc(se)})으로 되돌리기</button></div></div>
+      <ul style="font-size:13px;color:var(--muted);padding-left:18px;margin:4px 0 0">
+        <li>빈 시간 검사, 시간 버튼(근무시간·오전·오후), [남은 근무일 학교 근무로 채우기], 국외여행 상신안 계산에 이 시간이 쓰입니다.</li>
+        <li>이미 입력한 일정의 시간은 바뀌지 않습니다. 바꾼 뒤 달력에서 빈 시간이 생기지 않았는지 확인하세요.</li>
+      </ul>
+      <div id="formMsg"></div>
+    </div>
+    <div class="modal-f"><span></span><div class="r"><button class="btn" data-act="close">취소</button><button class="btn primary" data-act="hSave">저장</button></div></div>`);
+}
+
 /* ================= 모달 ================= */
 function openModal(html, wide){
   const root = $('#modalRoot'), keep = root.querySelector('.modal-b'), sc = keep ? keep.scrollTop : 0;
@@ -1597,6 +1631,17 @@ document.addEventListener('click', async ev => {
     case 'close': closeModal(); break;
     case 'guide': openGuide(); break;
     case 'pw': openPw(); break;
+    case 'hours': openHours(); break;
+    case 'hDef': { const [a, b2] = [P.schoolWs || P.ws, P.schoolWe || P.we]; renderHoursForm(a, b2); break; }
+    case 'hSave': {
+      const ws = readTime('hS'), we = readTime('hE');
+      if (M(ws) >= M(we)){ $('#formMsg').innerHTML = '<div class="msg err">시작 시각이 끝 시각보다 빨라야 합니다.</div>'; break; }
+      busy(true);
+      try { S.my = await call('setMyHours', S.token, ws, we); closeModal(); renderTeacher(); toast(S.my.hours && S.my.hours.custom ? `기본 근무시간을 ${ws}~${we}로 저장했습니다.` : '학교 기본 근무시간으로 되돌렸습니다.'); }
+      catch(e){ $('#formMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+      finally { busy(false); }
+      break;
+    }
     case 'pwSave': {
       const p0 = $('#pw0').value, p1 = $('#pw1').value, p2 = $('#pw2').value;
       if (p1 !== p2){ $('#formMsg').innerHTML = '<div class="msg err">새 비밀번호가 서로 다릅니다.</div>'; break; }
