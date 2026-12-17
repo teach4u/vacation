@@ -303,6 +303,19 @@ textarea.inp{resize:vertical;min-height:72px}
 .hero .meta .hours{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .hero .meta .hours em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 6px}
 .hero .meta .hours .btn{padding:4px 10px;font-size:12.5px}
+.nlist{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:16px}
+.nlist .ttable th{position:sticky;top:0;background:#f7f8f7;z-index:1}
+.nlist tr.nrow{cursor:pointer}
+.nlist tr.nrow:hover td{background:#f4f7f6}
+.nlist tr.nrow.on td{background:var(--accent-soft)}
+.ndetail{border:1px solid var(--line2);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;scroll-margin-top:120px}
+.nhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.nhead h3{margin:0;font-size:18px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nact{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cmp{font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:5px;white-space:nowrap}
+.cmp.same{background:var(--ok-bg);color:var(--ok)} .cmp.content{background:var(--warn-bg);color:var(--warn)} .cmp.diff{background:var(--err-bg);color:var(--err)}
+.nmiss{background:#fbf7ef;border:1px solid #efdfbf;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.nctx{font-size:13px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px;margin-right:6px}
 .vseg{margin-bottom:2px}
 .vseg button{padding:6px 14px;font-size:13px}
 .scal .day{cursor:default}
@@ -1138,11 +1151,11 @@ function renderForm(){
     if (e.type === '직접입력') reasonHTML = `<div class="field"><label for="fReason">사유 <span class="hint">선택</span></label><input class="inp" id="fReason" value="${esc(e.reason)}"></div>`;
   }
   openModal(`
-    <div class="modal-h"><h3>${e.id ? '일정 수정' : '일정 추가'}</h3><button class="btn ghost sm" data-act="close" aria-label="닫기">닫기</button></div>
+    <div class="modal-h"><h3>${CTX ? '<span class="nctx">나이스 기록 · ' + esc(CTX.name) + '</span> ' : ''}${e.id ? '일정 수정' : '일정 추가'}</h3><button class="btn ghost sm" data-act="close" aria-label="닫기">닫기</button></div>
     <div class="modal-b">
       <div class="field"><span class="lbl">복무 유형</span>
         <div class="seg types">${TYPES.map(t => `<button type="button" class="ty-${t} ${e.type===t?'on':''}" data-act="ftype" data-v="${t}">${TMETA[t].label}</button>`).join('')}
-        ${e.id ? '' : `<button type="button" data-act="toTrip">국외여행 →</button>`}</div>
+        ${e.id || CTX ? '' : `<button type="button" data-act="toTrip">국외여행 →</button>`}</div>
         ${e.type==='기타' ? `<span class="hint" style="margin-top:4px">기타는 주말·공휴일에만 씁니다.</span>` : ''}
       </div>
       ${e.type==='직접입력' ? `<div class="field"><label for="fCustom">유형 이름</label><input class="inp" id="fCustom" placeholder="예: 병가, 특별휴가" value="${esc(e.custom)}"></div>` : ''}
@@ -1191,7 +1204,7 @@ async function saveEntry(){
   if (e.mode !== '요일') e.wdays = '';
   if (e.type === '근무'){ e.place = ''; e.reason = ''; }
   if (e.type !== '직접입력') e.custom = '';
-  const others = S.my.entries.filter(x => x.id !== e.id);
+  const others = ctxEntries().filter(x => x.id !== e.id);
   const { err, warn } = validate(e, others, true);
   if (err.length){ $('#formMsg').innerHTML = `<div class="msg err"><b>확인해 주세요</b><ul>${err.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`; return; }
   const key = JSON.stringify(e), plan = splitPlan([e], others);
@@ -1201,7 +1214,7 @@ async function saveEntry(){
   const isNew = !e.id; if (isNew) e.id = newId();
   const kept = others.filter(x => !plan.hit.includes(x));
   const list = [...kept, ...plan.pieces, e];
-  if (await saveMine(list, S.my.trips, plan.hit.length ? '기존 일정을 나누고 새 일정을 저장했습니다.' : isNew ? '일정을 저장했습니다.' : '수정했습니다.')) closeModal();
+  if (await ctxSave(list, plan.hit.length ? '기존 일정을 나누고 새 일정을 저장했습니다.' : isNew ? '일정을 저장했습니다.' : '수정했습니다.')) closeModal();
 }
 
 /* 국외여행 폼 */
@@ -1308,6 +1321,7 @@ function renderStaff(){
   const shownAll = rows.filter(r => inStatus(r) && (!S.st.who || r.name === S.st.who));
   if (!S.st.sortMode) S.st.sortMode = store.get('duty_sort') || 'group';
   if (!S.st.tab) S.st.tab = store.get('duty_stab') || 'teachers';
+  if (!['teachers','days','neis'].includes(S.st.tab)) S.st.tab = 'teachers';
   const byGroup = S.st.sortMode !== 'name';
   const gTodo = shownAll.filter(todo).sort((a, b) => { const x = a.review.submittedAt||a.review.savedAt||'', y = b.review.submittedAt||b.review.savedAt||''; return x < y ? -1 : x > y ? 1 : ko(a, b); });
   const gDone = shownAll.filter(r => r.st.key === 'done').sort(ko);
@@ -1339,10 +1353,11 @@ function renderStaff(){
     </section>
     <section class="tiles">${tile('all','전체 교사')}${tile('unsub','미제출', `작성 중 ${cnt.writing} · 작성 완료 ${cnt.ready}`)}${tile('waiting','검토 대기')}${tile('recheck','재검토')}${tile('done','검토완료')}</section>
     <nav class="stabs" role="tablist">
-      <button type="button" role="tab" data-act="stab" data-v="teachers" aria-selected="${S.st.tab!=='days'}" class="${S.st.tab!=='days'?'on':''}">교사별 확인${cnt.waiting+cnt.recheck ? `<em>검토 기다림 ${cnt.waiting+cnt.recheck}</em>` : ''}</button>
+      <button type="button" role="tab" data-act="stab" data-v="teachers" aria-selected="${S.st.tab==='teachers'}" class="${S.st.tab==='teachers'?'on':''}">교사별 확인${cnt.waiting+cnt.recheck ? `<em>검토 기다림 ${cnt.waiting+cnt.recheck}</em>` : ''}</button>
       <button type="button" role="tab" data-act="stab" data-v="days" aria-selected="${S.st.tab==='days'}" class="${S.st.tab==='days'?'on':''}">일자별 확인</button>
+      <button type="button" role="tab" data-act="stab" data-v="neis" aria-selected="${S.st.tab==='neis'}" class="${S.st.tab==='neis'?'on':''}">나이스 기록</button>
     </nav>
-    ${S.st.tab!=='days' ? `<section class="card">
+    ${S.st.tab==='teachers' ? `<section class="card">
       <div class="sec-h"><div class="toolbar" style="width:100%">
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
           <div class="typefilter" role="group" aria-label="볼 복무 유형">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-ft value="${t}" ${ft.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div>
@@ -1379,9 +1394,80 @@ function renderStaff(){
       </div>
       <div class="scroll-x mxwrap" style="border:1px solid var(--line);border-radius:10px">${matrixHTML(mrows, mt)}</div></div>
     </section>` : ''}
+    ${S.st.tab==='neis' ? neisTabHTML(rows) : ''}
   </main>`;
 
 }
+/* ================= 나이스 기록(담당자가 실제 상신 내역에 맞춰 고치는 별도 기록) ================= */
+let CTX = null; // 일정 입력 창을 나이스 기록용으로 열었을 때 {name, saved}
+function ctxEntries(){ return CTX ? neisOf(CTX.name) : S.my.entries; }
+async function ctxSave(list, msg){ return CTX ? neisSave(CTX.name, list, msg) : saveMine(list, S.my.trips, msg); }
+const pick = e => { const o = {}; FIELDS.forEach(k => o[k] = e[k] || ''); return o; };
+function neisOf(name){ return (S.all.neis || []).filter(e => e.teacher === name && e.id !== '_empty_').map(pick); }
+function neisStarted(name){ return (S.all.neis || []).some(e => e.teacher === name); }
+function neisSavedAt(name){ const x = (S.all.neis || []).filter(e => e.teacher === name).map(e => e.savedAt || '').sort(); return x.length ? x[x.length - 1] : ''; }
+const nSig = e => [e.type, e.custom, e.sd, e.st, e.ed, e.et, e.sd === e.ed ? '' : e.mode, e.mode === '요일' ? e.wdays : ''].join('|');
+const nFull = e => nSig(e) + '|' + (e.place || '') + '|' + (e.reason || '');
+function neisCompare(r){
+  const plan = r.entries.filter(e => e.type !== '근무').map(pick), neis = neisOf(r.name), started = neisStarted(r.name);
+  const pSig = new Set(plan.map(nSig)), pFull = new Set(plan.map(nFull)), nS = new Set(neis.map(nSig));
+  const mark = e => pFull.has(nFull(e)) ? 'same' : pSig.has(nSig(e)) ? 'content' : 'diff';
+  const missing = plan.filter(e => !nS.has(nSig(e)));
+  const diffCnt = neis.filter(e => mark(e) !== 'same').length + missing.length;
+  const label = !started ? '미작성' : diffCnt ? `계획과 차이 ${diffCnt}건` : '계획과 일치';
+  const cls = !started ? 'st-writing' : diffCnt ? 'st-recheck' : 'st-done';
+  return { plan, neis, started, mark, missing, diffCnt, label, cls };
+}
+async function neisSave(name, list, msg){
+  busy(true);
+  try {
+    S.all = await call('staffSaveNeis', S.token, name, list.map(e => ({ ...pick(e), trip: '' })));
+    setPub(S.all.pub); S.ui.ndel = null; S.ui.ncopy = false;
+    closeModal(); renderStaff(); if (msg) toast('나이스 기록: ' + msg);
+    return true;
+  } catch(e){ toast(e.message); return false; }
+  finally { busy(false); }
+}
+function openNeisEntry(name, e){
+  CTX = { name, saved: [P.ws, P.we] };
+  const h = hoursFor(name); if (h){ P.ws = h.ws; P.we = h.we; }
+  openEntry(e ? { e: { ...e } } : undefined);
+}
+function neisTabHTML(rows){
+  const sel = rows.find(r => r.name === S.st.nsel) || null;
+  const cmpAll = rows.map(r => ({ r, c: withHours(r.name, () => neisCompare(r)) }));
+  const nStarted = cmpAll.filter(x => x.c.started).length, nDiff = cmpAll.filter(x => x.c.started && x.c.diffCnt).length;
+  const markTag = m => m === 'same' ? '<span class="cmp same">계획과 같음</span>' : m === 'content' ? '<span class="cmp content">사유·목적지 다름</span>' : '<span class="cmp diff">계획과 다름</span>';
+  let detail = '<div class="empty-box">위 목록에서 교사를 고르면 나이스 기록을 보고 고칠 수 있습니다.</div>';
+  if (sel){
+    const c = withHours(sel.name, () => neisCompare(sel));
+    const list = sortE(c.neis);
+    const row = e => withHours(sel.name, () => `<tr><td><span class="tag ty-${e.type}">${esc(typeLabel(e))}</span></td><td class="num">${fmtD(e.sd)}${e.sd!==e.ed?' ~ '+fmtD(e.ed):''}</td><td class="num">${esc(e.st)}~${esc(e.et)}<br><span style="color:var(--muted)">${esc(durText(e))}</span></td><td>${esc(repText(e)||'–')}</td><td>${esc(e.place||'–')}</td><td>${esc(e.reason||'–')}</td>`);
+    detail = `<div class="ndetail">
+      <div class="nhead"><h3>${esc(sel.name)} ${sel.hours ? `<span class="hbadge">${esc(sel.hours.ws)}~${esc(sel.hours.we)}</span>` : ''}<span class="pill ${c.cls}">${c.label}</span></h3>
+        <div class="nact">${c.started ? `<button class="btn primary sm" data-act="nAdd">+ 일정 추가</button>${S.ui.ncopy ? `<span class="confirm-row">지금 나이스 기록을 지우고 계획 내용으로 바꿀까요? <button class="btn danger sm" data-act="nCopy">바꾸기</button><button class="btn ghost sm" data-act="nCopyNo">취소</button></span>` : `<button class="btn sm" data-act="nCopyAsk">계획 내용으로 다시 가져오기</button>`}`
+          : `<button class="btn primary sm" data-act="nCopy">계획 내용으로 나이스 기록 시작</button><button class="btn sm" data-act="nStartEmpty">빈 기록으로 시작</button>`}</div></div>
+      ${!c.started ? `<p class="sub" style="margin:0">아직 나이스 기록이 없습니다. 선생님이 입력한 계획(학교 근무 제외 ${c.plan.length}건)을 그대로 가져온 뒤, 실제 나이스 상신 내역과 다른 부분만 고치면 됩니다.</p>` : `
+      <div class="scroll-x"><table class="ttable"><thead><tr><th>유형</th><th>기간</th><th>시간·일수</th><th>반복</th><th>목적지</th><th>사유·목적</th><th>계획과 비교</th><th></th></tr></thead><tbody>
+        ${list.length ? list.map(e => row(e) + `<td>${markTag(c.mark(e))}</td><td style="white-space:nowrap">${S.ui.ndel === e.id ? `<span class="confirm-row">삭제할까요? <button class="btn danger sm" data-act="nDel" data-id="${e.id}">삭제</button><button class="btn ghost sm" data-act="nDelNo">취소</button></span>` : `<button class="btn ghost sm" data-act="nEdit" data-id="${e.id}">수정</button><button class="btn ghost sm" data-act="nDelAsk" data-id="${e.id}">삭제</button>`}</td></tr>`).join('') : '<tr><td colspan="8" style="color:var(--muted)">나이스 기록이 비어 있습니다. [+ 일정 추가]로 넣으세요.</td></tr>'}
+      </tbody></table></div>
+      ${c.missing.length ? `<div class="nmiss"><b>계획에는 있지만 나이스 기록에 없는 일정 ${c.missing.length}건</b> <span class="sub">나이스에 상신하지 않았다면 그대로 두면 됩니다.</span>
+        <div class="scroll-x"><table class="ttable"><tbody>${sortE(c.missing).map(e => row(e) + `<td><button class="btn sm" data-act="nAddPlan" data-id="${e.id}">나이스 기록에 추가</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      <p class="sub" style="margin:0">마지막 수정 ${esc(neisSavedAt(sel.name) || '–')} · 여기서 고쳐도 선생님이 입력한 복무계획은 바뀌지 않습니다.</p>`}
+    </div>`;
+  }
+  return `<section class="card">
+    <div class="sec-h"><h2>나이스 기록</h2><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="sub">기록 작성 ${nStarted}/${rows.length}명 · 계획과 차이 있는 교사 ${nDiff}명</span><button class="btn primary sm" data-act="xlsx">나이스 기록 엑셀 내려받기</button></div></div>
+    <div class="sec-b">
+      <div class="msg info" style="margin-top:0">선생님이 나이스에 실제로 상신한 내용에 맞춰 담당자가 고치는 기록입니다. <b>선생님이 입력한 복무계획은 그대로 유지</b>되고, 이 기록만 바뀝니다.</div>
+      <div class="nlist"><table class="ttable"><thead><tr><th>교사</th><th>계획(상신 대상)</th><th>나이스 기록</th><th>비교</th><th>마지막 수정</th></tr></thead><tbody>
+        ${cmpAll.sort((a, b) => a.r.name.localeCompare(b.r.name, 'ko')).map(({ r, c }) => `<tr class="nrow ${S.st.nsel === r.name ? 'on' : ''}" data-act="nOpen" data-n="${esc(r.name)}"><td><b>${esc(r.name)}</b>${r.hours ? ` <span class="hbadge">${esc(r.hours.ws)}~${esc(r.hours.we)}</span>` : ''}</td><td class="num">${c.plan.length}건</td><td class="num">${c.started ? c.neis.length + '건' : '–'}</td><td><span class="pill ${c.cls}">${c.label}</span></td><td class="num" style="color:var(--muted)">${esc(neisSavedAt(r.name) || '–')}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${detail}
+    </div>
+  </section>`;
+}
+
 // 담당자용 달력(읽기 전용): 교사 화면 달력과 같은 모양, 클릭 동작 없음
 function staffCalHTML(r){ return withHours(r.name, () => staffCalHTML0(r)); }
 function staffCalHTML0(r){
@@ -1477,6 +1563,8 @@ function openXlsx(){
     <div class="modal-h"><h3>엑셀 내려받기</h3><button class="btn ghost sm" data-act="close">닫기</button></div>
     <div class="modal-b">
       <div class="field"><span class="lbl">복무 유형</span><div class="typefilter">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-xt value="${t}" ${ft.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div></div>
+      <div class="field"><label for="xBase">기준</label><select class="inp" id="xBase">
+        <option value="plan">선생님이 입력한 복무계획</option><option value="neis" ${S.st.tab==='neis'?'selected':''}>나이스 기록(담당자가 고친 기록)</option></select></div>
       <div class="field"><label for="xSt">교사 상태</label><select class="inp" id="xSt">
         <option value="all">전체</option><option value="need">검토 대기·재검토</option><option value="done">검토완료</option><option value="unsub">미제출</option></select></div>
       <div class="field"><label for="xWho">대상 교사</label><select class="inp" id="xWho">
@@ -1491,38 +1579,42 @@ function openXlsx(){
 function xlsxSel(){
   const types = [...document.querySelectorAll('[data-xt]:checked')].map(x => x.value);
   const sf = $('#xSt').value, onlySel = $('#xWho').value === 'sel', has = $('#xHas') && $('#xHas').checked;
+  const base = $('#xBase') ? $('#xBase').value : 'plan';
+  const srcOf = r => base === 'neis' ? neisOf(r.name) : r.entries;
+  const markOf = r => { if (base !== 'neis') return () => ''; const c = withHours(r.name, () => neisCompare(r)); return e => ({ same:'계획과 같음', content:'사유·목적지 다름', diff:'계획과 다름' })[c.mark(e)]; };
   let rows = staffData().filter(r => (sf==='all' || (sf==='need' ? ['waiting','recheck'].includes(r.st.key) : sf==='unsub' ? ['writing','ready'].includes(r.st.key) : r.st.key===sf)) && (!onlySel || S.st.sel.has(r.name)));
-  if (has) rows = rows.filter(r => r.entries.some(e => types.includes(e.type)));
+  if (has) rows = rows.filter(r => srcOf(r).some(e => types.includes(e.type)));
   rows.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const items = [];
-  rows.forEach(r => [...r.entries].filter(e => types.includes(e.type)).sort((a,b)=>(a.sd+a.st)<(b.sd+b.st)?-1:1).forEach(e => items.push({ r, e })));
-  return { types, rows, items };
+  rows.forEach(r => { const mk = markOf(r); [...srcOf(r)].filter(e => types.includes(e.type)).sort((a,b)=>(a.sd+a.st)<(b.sd+b.st)?-1:1).forEach(e => items.push({ r, e, cmp: mk(e) })); });
+  return { types, rows, items, base, srcOf, markOf };
 }
 function xlsxPreview(){
   const box = $('#xPrev'); if (!box) return;
-  const { types, rows, items } = xlsxSel();
+  const { types, rows, items, base, srcOf } = xlsxSel();
   if (!types.length){ box.innerHTML = '<div class="msg err" style="margin:0">유형을 하나 이상 고르세요.</div>'; return; }
   if (!rows.length){ box.innerHTML = '<div class="msg" style="background:#f3f5f4;color:var(--muted);margin:0">조건에 맞는 교사가 없습니다.</div>'; return; }
-  const noItems = rows.filter(r => !r.entries.some(e => types.includes(e.type)));
-  box.innerHTML = `<div class="xsum"><b>교사 ${rows.length}명</b> · 일정 <b>${items.length}건</b>${noItems.length ? ` · 고른 유형 일정이 없는 교사 ${noItems.length}명 포함` : ''}</div>
-    <div class="xprev"><table class="ttable"><thead><tr><th>교사</th><th>상태</th><th>유형</th><th>기간</th><th>시간·일수</th><th>목적지</th><th>사유·목적</th></tr></thead><tbody>
-    ${items.length ? items.map(({ r, e }) => `<tr><td><b>${esc(r.name)}</b></td><td><span class="pill st-${r.st.key}">${r.st.label}</span></td><td><span class="tag ty-${e.type}">${esc(typeLabel(e))}</span>${e.trip?' <span class="tag abroad">국외</span>':''}</td><td class="num">${fmtD(e.sd)}${e.sd!==e.ed?' ~ '+fmtD(e.ed):''}</td><td class="num">${esc(e.st)}~${esc(e.et)}<br><span style="color:var(--muted)">${esc(withHours(r.name, () => durText(e)))}</span></td><td>${esc(e.place||'–')}</td><td>${esc(e.reason||'–')}</td></tr>`).join('')
-      : '<tr><td colspan="7" style="color:var(--muted)">담길 일정이 없습니다.</td></tr>'}
+  const noItems = rows.filter(r => !srcOf(r).some(e => types.includes(e.type)));
+  const noNeis = base === 'neis' ? rows.filter(r => !neisStarted(r.name)).length : 0;
+  box.innerHTML = `<div class="xsum"><span class="tag" style="background:var(--accent-soft);color:var(--accent)">${base === 'neis' ? '나이스 기록 기준' : '복무계획 기준'}</span> <b>교사 ${rows.length}명</b> · 일정 <b>${items.length}건</b>${noItems.length ? ` · 고른 유형 일정이 없는 교사 ${noItems.length}명 포함` : ''}${noNeis ? ` · 나이스 기록 미작성 ${noNeis}명` : ''}</div>
+    <div class="xprev"><table class="ttable"><thead><tr><th>교사</th><th>상태</th><th>유형</th><th>기간</th><th>시간·일수</th><th>목적지</th><th>사유·목적</th>${base === 'neis' ? '<th>계획과 비교</th>' : ''}</tr></thead><tbody>
+    ${items.length ? items.map(({ r, e, cmp }) => `<tr><td><b>${esc(r.name)}</b></td><td><span class="pill st-${r.st.key}">${r.st.label}</span></td><td><span class="tag ty-${e.type}">${esc(typeLabel(e))}</span>${e.trip?' <span class="tag abroad">국외</span>':''}</td><td class="num">${fmtD(e.sd)}${e.sd!==e.ed?' ~ '+fmtD(e.ed):''}</td><td class="num">${esc(e.st)}~${esc(e.et)}<br><span style="color:var(--muted)">${esc(withHours(r.name, () => durText(e)))}</span></td><td>${esc(e.place||'–')}</td><td>${esc(e.reason||'–')}</td>${base === 'neis' ? `<td>${esc(cmp||'')}</td>` : ''}</tr>`).join('')
+      : `<tr><td colspan="${base === 'neis' ? 8 : 7}" style="color:var(--muted)">담길 일정이 없습니다.</td></tr>`}
     </tbody></table></div>`;
 }
 function doXlsx(){
-  const { types, rows } = xlsxSel();
+  const { types, rows, base, srcOf, markOf } = xlsxSel();
   if (!types.length){ $('#formMsg').innerHTML = '<div class="msg err">유형을 하나 이상 고르세요.</div>'; return; }
   if (!rows.length){ $('#formMsg').innerHTML = '<div class="msg err">조건에 맞는 교사가 없습니다.</div>'; return; }
-  const list = [['교사','상태','유형','시작일','시작시각','종료일','종료시각','반복','일수·시간','목적지','사유·목적','국외여행','나이스 메뉴','결재라인','마지막 저장','검토완료 일시']];
-  rows.forEach(r => [...r.entries].filter(e => types.includes(e.type)).sort((a,b)=>(a.sd+a.st)<(b.sd+b.st)?-1:1).forEach(e => {
+  const list = [['교사','상태','유형','시작일','시작시각','종료일','종료시각','반복','일수·시간','목적지','사유·목적','국외여행','나이스 메뉴','결재라인','마지막 저장','검토완료 일시'].concat(base === 'neis' ? ['계획과 비교','나이스 기록 수정'] : [])];
+  rows.forEach(r => { const mk = markOf(r); [...srcOf(r)].filter(e => types.includes(e.type)).sort((a,b)=>(a.sd+a.st)<(b.sd+b.st)?-1:1).forEach(e => {
     const g = guideOf(e.type) || {};
-    list.push([r.name, r.st.label, typeLabel(e), e.sd, e.st, e.ed, e.et, repText(e) || '-', withHours(r.name, () => durText(e)), e.place, e.reason, e.trip ? 'O' : '', g.menu || '', g.line || '', r.review.savedAt || '', r.st.key==='done' ? r.review.reviewedAt : '']);
-  }));
+    list.push([r.name, r.st.label, typeLabel(e), e.sd, e.st, e.ed, e.et, repText(e) || '-', withHours(r.name, () => durText(e)), e.place, e.reason, e.trip ? 'O' : '', g.menu || '', g.line || '', r.review.savedAt || '', r.st.key==='done' ? r.review.reviewedAt : ''].concat(base === 'neis' ? [mk(e), neisSavedAt(r.name)] : []));
+  }); });
   const days = range(P.start, P.end);
   const mx = [['교사','상태', ...days.map(d => `${+d.slice(5,7)}/${+d.slice(8)}(${WD[dow(d)]})`)]];
   rows.forEach(r => {
-    const bd = byDay(r.entries);
+    const bd = byDay(srcOf(r));
     mx.push([r.name, r.st.label, ...days.map(d => {
       const seen = new Map(); (bd[d]||[]).forEach(([,,e]) => seen.set(e.id, e));
       const vis = [...seen.values()].filter(e => types.includes(e.type));
@@ -1531,7 +1623,7 @@ function doXlsx(){
     })]);
   });
   const tname = types.length === TYPES.length ? '전체' : types.map(t => TMETA[t].label.replace(/\s/g,'')).join('_');
-  const fname = `${P.year}학년도_${P.term}_복무계획_${tname}_${todayS().replace(/-/g,'')}`;
+  const fname = `${P.year}학년도_${P.term}_${base === 'neis' ? '나이스기록' : '복무계획'}_${tname}_${todayS().replace(/-/g,'')}`;
   if (typeof XLSX === 'undefined'){
     // 엑셀 라이브러리를 못 불러온 경우: 엑셀에서 열리는 CSV(일정 목록)로 저장
     const csv = '\ufeff' + list.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(',')).join('\r\n');
@@ -1618,7 +1710,7 @@ function openModal(html, wide){
   root.innerHTML = `<div class="modal-bg" data-act="bg"><div class="modal ${wide==='xwide'?'xwide':wide?'wide':''}" role="dialog" aria-modal="true">${html}</div></div>`;
   const nb = root.querySelector('.modal-b'); if (nb && sc) nb.scrollTop = sc;
 }
-function closeModal(){ $('#modalRoot').innerHTML = ''; F = null; S.ui.del = null; }
+function closeModal(){ $('#modalRoot').innerHTML = ''; F = null; S.ui.del = null; if (CTX){ if (CTX.saved){ P.ws = CTX.saved[0]; P.we = CTX.saved[1]; } CTX = null; } }
 
 /* ================= 이벤트 ================= */
 document.addEventListener('click', async ev => {
@@ -1668,7 +1760,7 @@ document.addEventListener('click', async ev => {
     case 'delNo': S.ui.del = null; renderTeacher(); break;
     case 'delEntry': {
       const id = b.dataset.id;
-      if (await saveMine(S.my.entries.filter(x => x.id !== id), S.my.trips, '삭제했습니다.')) closeModal();
+      if (await ctxSave(ctxEntries().filter(x => x.id !== id), '삭제했습니다.')) closeModal();
       break;
     }
     case 'delTrip': {
@@ -1706,6 +1798,17 @@ document.addEventListener('click', async ev => {
     case 'sfilter': S.st.status = b.dataset.v; renderStaff(); break;
     case 'sortMode': S.st.sortMode = b.dataset.v; store.set('duty_sort', b.dataset.v); renderStaff(); break;
     case 'stab': S.st.tab = b.dataset.v; store.set('duty_stab', b.dataset.v); renderStaff(); window.scrollTo({ top: Math.min(window.scrollY, ($('.stabs') ? $('.stabs').offsetTop - 70 : 0)) }); break;
+    case 'nOpen': S.st.nsel = b.dataset.n; S.ui.ndel = null; S.ui.ncopy = false; renderStaff(); { const d = document.querySelector('.ndetail'); if (d) d.scrollIntoView({ behavior:'smooth', block:'start' }); } break;
+    case 'nAdd': openNeisEntry(S.st.nsel); break;
+    case 'nEdit': { const e = neisOf(S.st.nsel).find(x => x.id === b.dataset.id); if (e) openNeisEntry(S.st.nsel, e); break; }
+    case 'nDelAsk': S.ui.ndel = b.dataset.id; renderStaff(); break;
+    case 'nDelNo': S.ui.ndel = null; renderStaff(); break;
+    case 'nDel': await neisSave(S.st.nsel, neisOf(S.st.nsel).filter(x => x.id !== b.dataset.id), '삭제했습니다.'); break;
+    case 'nCopyAsk': S.ui.ncopy = true; renderStaff(); break;
+    case 'nCopyNo': S.ui.ncopy = false; renderStaff(); break;
+    case 'nCopy': { const r = staffData().find(x => x.name === S.st.nsel); if (r) await neisSave(r.name, r.entries.filter(e => e.type !== '근무'), '계획 내용을 가져왔습니다.'); break; }
+    case 'nStartEmpty': await neisSave(S.st.nsel, [], '빈 기록으로 시작했습니다.'); break;
+    case 'nAddPlan': { const r = staffData().find(x => x.name === S.st.nsel); const e = r && r.entries.find(x => x.id === b.dataset.id); if (e) await neisSave(r.name, [...neisOf(r.name), e], '계획 일정을 추가했습니다.'); break; }
     case 'tview': S.st.view[b.dataset.n] = b.dataset.v; renderStaff(); break;
     case 'gtoggle': { const g = b.dataset.g; S.st.gclosed[g] = !S.st.gclosed[g]; store.set('duty_gclosed', JSON.stringify(S.st.gclosed)); renderStaff(); break; }
     case 'gall': { const close = b.dataset.v === 'close'; S.st.gclosed = close ? { todo:true, done:true, un:true, all:true } : {}; if (close) S.st.open = {}; store.set('duty_gclosed', JSON.stringify(S.st.gclosed)); renderStaff(); break; }
@@ -1734,7 +1837,7 @@ document.addEventListener('change', ev => {
   if (t.matches('[data-selt]')){ t.checked ? S.st.sel.add(t.dataset.selt) : S.st.sel.delete(t.dataset.selt); if (!S.st.sel.size) S.st.onlySel = false; renderStaff(); return; }
   if (t.matches('[data-selall]')){ const names = t.closest('.tlist-wrap') ? [...document.querySelectorAll('.tlist [data-selt]')].map(x => x.dataset.selt) : staffData().map(r => r.name); if (t.checked) names.forEach(n => S.st.sel.add(n)); else { S.st.sel.clear(); S.st.onlySel = false; } renderStaff(); return; }
   if (t.id === 'onlySel'){ S.st.onlySel = t.checked; renderStaff(); return; }
-  if (t.matches('[data-xt]') || ['xSt','xWho','xHas'].includes(t.id)){ xlsxPreview(); return; }
+  if (t.matches('[data-xt]') || ['xSt','xWho','xHas','xBase'].includes(t.id)){ xlsxPreview(); return; }
   if (t.matches('[data-mt]')){
     S.st.mxTypes = [...document.querySelectorAll('[data-mt]:checked')].map(x => x.value);
     store.set('duty_mxtypes', S.st.mxTypes.join(',')); renderStaff(); return;
