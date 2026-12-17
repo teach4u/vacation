@@ -299,6 +299,27 @@ textarea.inp{resize:vertical;min-height:72px}
 .stabs button:hover{color:var(--ink)}
 .stabs em{font-style:normal;font-size:12px;font-weight:700;background:var(--info-bg);color:var(--info);padding:2px 8px;border-radius:999px}
 @media print{.stabs{display:none!important}}
+.modesw{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.modesw button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:2px solid var(--line);background:var(--surface);border-radius:14px;padding:14px 18px;color:var(--muted);cursor:pointer}
+.modesw button b{font-size:17px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.modesw button small{font-size:12.5px}
+.modesw button .mdot{width:12px;height:12px;border-radius:50%;background:var(--line2);display:inline-block}
+.modesw button.m-plan.on{border-color:var(--accent);background:var(--accent-soft)}
+.modesw button.m-plan.on .mdot{background:var(--accent)}
+.modesw button.m-neis.on{border-color:#5b3fa0;background:#efeaf8}
+.modesw button.m-neis.on .mdot{background:#5b3fa0}
+.modesw button:not(.on):hover{border-color:var(--line2);color:var(--ink)}
+.nmode .stabs button.on{border-bottom-color:#5b3fa0;color:#3f2a75}
+.nmode .stabs{border-bottom-color:#d9cff0}
+.nmode .card{border-top:4px solid #5b3fa0}
+.pmode .card{border-top:4px solid var(--accent)}
+.modeban{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:10px;padding:10px 14px;font-size:13.5px;margin:10px 0 0}
+.modeban b{font-size:14px}
+.modeban.plan{background:var(--accent-soft);color:var(--accent-2)}
+.modeban.neis{background:#efeaf8;color:#3f2a75}
+.mxnone{color:var(--muted);text-align:left!important;font-size:12.5px;background:#f6f6f6}
+@media (max-width:640px){.modesw{grid-template-columns:1fr}}
+@media print{.modesw,.modeban{display:none!important}.nmode .card,.pmode .card{border-top:0}}
 .hbadge{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 6px;margin-right:4px;font-variant-numeric:tabular-nums}
 .hero .meta .hours{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .hero .meta .hours em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 6px}
@@ -1321,7 +1342,8 @@ function renderStaff(){
   const shownAll = rows.filter(r => inStatus(r) && (!S.st.who || r.name === S.st.who));
   if (!S.st.sortMode) S.st.sortMode = store.get('duty_sort') || 'group';
   if (!S.st.tab) S.st.tab = store.get('duty_stab') || 'teachers';
-  if (!['teachers','days','neis'].includes(S.st.tab)) S.st.tab = 'teachers';
+  if (!['teachers','days','neis','ndays'].includes(S.st.tab)) S.st.tab = 'teachers';
+  const nm = ['neis','ndays'].includes(S.st.tab), isND = S.st.tab === 'ndays';
   const byGroup = S.st.sortMode !== 'name';
   const gTodo = shownAll.filter(todo).sort((a, b) => { const x = a.review.submittedAt||a.review.savedAt||'', y = b.review.submittedAt||b.review.savedAt||''; return x < y ? -1 : x > y ? 1 : ko(a, b); });
   const gDone = shownAll.filter(r => r.st.key === 'done').sort(ko);
@@ -1332,7 +1354,8 @@ function renderStaff(){
     return `<button type="button" class="tgroup" data-act="gtoggle" data-g="${key}" aria-expanded="${!closed}"><span class="gcaret">${closed ? '▸' : '▾'}</span>${title} ${list.length}명 · ${note}<span class="gstate">${closed ? '펼치기' : '접기'}</span></button>` + (closed ? '' : list.map(r => trowHTML(r, ft)).join('')); };
   if (!S.st.mxTypes){ const s = store.get('duty_mxtypes'); S.st.mxTypes = s ? s.split(',').filter(x => TYPES.includes(x)) : [...ft]; }
   const mt = S.st.mxTypes;
-  const mrows = S.st.onlySel && S.st.sel.size ? rows.filter(r => S.st.sel.has(r.name)) : rows;
+  const mrows0 = S.st.onlySel && S.st.sel.size ? rows.filter(r => S.st.sel.has(r.name)) : rows;
+  const mrows = isND ? mrows0.map(neisRow) : mrows0;
   const tile = (k, label, sub) => `<button class="tile k-${k} ${S.st.status===k?'on':''}" data-act="sfilter" data-v="${k}"><span>${label}</span><b>${cnt[k]}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
   $('#app').innerHTML = topbar(`
       <span class="tb-user">담당자</span>
@@ -1352,10 +1375,17 @@ function renderStaff(){
       <div class="subtot">전체 ${cnt.all}명 · 제출률 ${cnt.all ? Math.round(cnt.sub/cnt.all*100) : 0}%</div>
     </section>
     <section class="tiles">${tile('all','전체 교사')}${tile('unsub','미제출', `작성 중 ${cnt.writing} · 작성 완료 ${cnt.ready}`)}${tile('waiting','검토 대기')}${tile('recheck','재검토')}${tile('done','검토완료')}</section>
+    <nav class="modesw" role="tablist" aria-label="보는 기준">
+      <button type="button" role="tab" class="m-plan ${nm?'':'on'}" aria-selected="${!nm}" data-act="smode" data-v="plan"><b><i class="mdot"></i>교사 신청 기록</b><small>선생님이 입력·제출한 복무계획 (검토·검토완료)</small></button>
+      <button type="button" role="tab" class="m-neis ${nm?'on':''}" aria-selected="${nm}" data-act="smode" data-v="neis"><b><i class="mdot"></i>나이스 기록</b><small>실제 나이스 상신 내역 (담당자가 고친 별도 기록)</small></button>
+    </nav>
+    <div class="${nm?'nmode':'pmode'}">
+    <div class="modeban ${nm?'neis':'plan'}">${nm ? '<b>나이스 기록 기준</b><span>담당자가 실제 상신 내역에 맞춰 고친 기록을 보고 있습니다. 선생님이 입력한 계획은 바뀌지 않습니다.</span>' : '<b>교사 신청 기록 기준</b><span>선생님이 입력한 복무계획을 보고 있습니다.</span>'}</div>
     <nav class="stabs" role="tablist">
-      <button type="button" role="tab" data-act="stab" data-v="teachers" aria-selected="${S.st.tab==='teachers'}" class="${S.st.tab==='teachers'?'on':''}">교사별 확인${cnt.waiting+cnt.recheck ? `<em>검토 기다림 ${cnt.waiting+cnt.recheck}</em>` : ''}</button>
-      <button type="button" role="tab" data-act="stab" data-v="days" aria-selected="${S.st.tab==='days'}" class="${S.st.tab==='days'?'on':''}">일자별 확인</button>
-      <button type="button" role="tab" data-act="stab" data-v="neis" aria-selected="${S.st.tab==='neis'}" class="${S.st.tab==='neis'?'on':''}">나이스 기록</button>
+      ${nm ? `<button type="button" role="tab" data-act="stab" data-v="neis" aria-selected="${S.st.tab==='neis'}" class="${S.st.tab==='neis'?'on':''}">교사별 확인·수정</button>
+      <button type="button" role="tab" data-act="stab" data-v="ndays" aria-selected="${isND}" class="${isND?'on':''}">일자별 확인</button>`
+      : `<button type="button" role="tab" data-act="stab" data-v="teachers" aria-selected="${S.st.tab==='teachers'}" class="${S.st.tab==='teachers'?'on':''}">교사별 확인${cnt.waiting+cnt.recheck ? `<em>검토 기다림 ${cnt.waiting+cnt.recheck}</em>` : ''}</button>
+      <button type="button" role="tab" data-act="stab" data-v="days" aria-selected="${S.st.tab==='days'}" class="${S.st.tab==='days'?'on':''}">일자별 확인</button>`}
     </nav>
     ${S.st.tab==='teachers' ? `<section class="card">
       <div class="sec-h"><div class="toolbar" style="width:100%">
@@ -1373,9 +1403,9 @@ function renderStaff(){
           : grp('all', '전체', shown, '이름순')}</div>
       </div>
     </section>` : ''}
-    ${S.st.tab==='days' ? `<section class="card" id="matrixCard">
-      <div class="print-only print-title">${esc(P.school)} ${esc(P.year)}학년도 ${esc(P.term)} 일자별 복무 현황 (${fmtD(P.start)} ~ ${fmtD(P.end)})</div>
-      <div class="sec-h"><h2>일자별 현황</h2>
+    ${S.st.tab==='days'||isND ? `<section class="card" id="matrixCard">
+      <div class="print-only print-title">${esc(P.school)} ${esc(P.year)}학년도 ${esc(P.term)} 일자별 복무 현황${isND ? ' (나이스 기록 기준)' : ''} (${fmtD(P.start)} ~ ${fmtD(P.end)})</div>
+      <div class="sec-h"><h2>일자별 현황 <span class="sub" style="font-size:13px;font-weight:600">${isND ? '· 나이스 기록 기준' : '· 교사 신청 기준'}</span></h2>
         <div class="noprint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <span class="sub">체크 ${S.st.sel.size}명</span>
           <label class="sub" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="onlySel" ${S.st.onlySel?'checked':''} ${S.st.sel.size?'':'disabled'}>체크한 교사만 보기</label>
@@ -1390,11 +1420,12 @@ function renderStaff(){
           <span><b class="lg ty-41조연수">41</b>41조 연수</span><span><b class="lg ty-출장">출</b>출장</span><span><b class="lg ty-연가">연</b>연가</span><span><b class="lg ty-기타">기</b>기타(주말·공휴일)</span><span><b class="lg ty-근무">근</b>학교 근무</span><span><b class="lg ty-직접입력">병</b>직접입력(유형 이름 첫 글자)</span>
           <span><b class="lg miss">!</b>근무일인데 아직 비어 있음(미입력)</span><span><b class="lg dot">·</b>표시하지 않은 복무로 채워진 날</span><span><b class="lg off"></b>주말·휴일</span><span><b class="lg ab">연</b>빨간 밑줄: 국외여행</span><span><b class="lg two"><i style="color:var(--trip)">출</i><i style="color:var(--t41)">41</i></b>두 색: 같은 날 여러 복무</span><span><b class="lg num">3</b>맨 아래 숫자: 그날 학교 근무 인원</span>
         </div>
-        <p class="sub" style="margin:0">이름 앞 칸을 체크하면 그 교사만 보거나 인쇄·엑셀로 받을 수 있습니다.</p>
+        <p class="sub" style="margin:0">이름 앞 칸을 체크하면 그 교사만 보거나 인쇄·엑셀로 받을 수 있습니다.${isND ? ' 나이스 기록에는 학교 근무를 따로 적지 않으므로, 기록이 없는 근무일 시간은 학교 근무(근)로 봅니다.' : ''}</p>
       </div>
       <div class="scroll-x mxwrap" style="border:1px solid var(--line);border-radius:10px">${matrixHTML(mrows, mt)}</div></div>
     </section>` : ''}
     ${S.st.tab==='neis' ? neisTabHTML(rows) : ''}
+    </div>
   </main>`;
 
 }
@@ -1433,6 +1464,18 @@ function openNeisEntry(name, e){
   const h = hoursFor(name); if (h){ P.ws = h.ws; P.we = h.we; }
   openEntry(e ? { e: { ...e } } : undefined);
 }
+// 나이스 기록 + (기록이 없는 근무일 시간 = 학교 근무)로 채운 전체 일정
+function neisFull(name){
+  return withHours(name, () => {
+    const list = neisOf(name), bd = byDay(list), ws = M(P.ws), we = M(P.we), out = [...list];
+    range(P.start, P.end).forEach(d => { if (isOff(d)) return; gaps(bd[d] || [], ws, we).forEach(([a, b]) => out.push({ id:'_w' + d + a, type:'근무', custom:'', sd:d, ed:d, st:HM(a), et:HM(b), mode:'매일', wdays:'', place:'', reason:'', trip:'', implicit:true })); });
+    return out;
+  });
+}
+function neisRow(r){
+  const started = neisStarted(r.name), entries = started ? neisFull(r.name) : [];
+  return { ...r, entries, nNone: !started, st: { ...r.st, cov: withHours(r.name, () => coverage(entries)) } };
+}
 function neisTabHTML(rows){
   const sel = rows.find(r => r.name === S.st.nsel) || null;
   const cmpAll = rows.map(r => ({ r, c: withHours(r.name, () => neisCompare(r)) }));
@@ -1447,7 +1490,8 @@ function neisTabHTML(rows){
       <div class="nhead"><h3>${esc(sel.name)} ${sel.hours ? `<span class="hbadge">${esc(sel.hours.ws)}~${esc(sel.hours.we)}</span>` : ''}<span class="pill ${c.cls}">${c.label}</span></h3>
         <div class="nact">${c.started ? `<button class="btn primary sm" data-act="nAdd">+ 일정 추가</button>${S.ui.ncopy ? `<span class="confirm-row">지금 나이스 기록을 지우고 계획 내용으로 바꿀까요? <button class="btn danger sm" data-act="nCopy">바꾸기</button><button class="btn ghost sm" data-act="nCopyNo">취소</button></span>` : `<button class="btn sm" data-act="nCopyAsk">계획 내용으로 다시 가져오기</button>`}`
           : `<button class="btn primary sm" data-act="nCopy">계획 내용으로 나이스 기록 시작</button><button class="btn sm" data-act="nStartEmpty">빈 기록으로 시작</button>`}</div></div>
-      ${!c.started ? `<p class="sub" style="margin:0">아직 나이스 기록이 없습니다. 선생님이 입력한 계획(학교 근무 제외 ${c.plan.length}건)을 그대로 가져온 뒤, 실제 나이스 상신 내역과 다른 부분만 고치면 됩니다.</p>` : `
+      ${c.started ? `<div class="seg vseg" role="group" aria-label="보기 방식"><button type="button" data-act="nview" data-v="list" class="${S.st.nview!=='cal'?'on':''}">목록 보기</button><button type="button" data-act="nview" data-v="cal" class="${S.st.nview==='cal'?'on':''}">달력 보기</button></div>` : ''}
+      ${c.started && S.st.nview==='cal' ? staffCalHTML(neisRow(sel)).replace('모든 복무 유형을 보여 줍니다. 자세한 시간·사유는 [목록 보기]에서 확인하세요.', '나이스 기록 기준 달력입니다. 기록이 없는 근무일 시간은 학교 근무(근)로 표시합니다. 고치려면 [목록 보기]에서 수정하세요.') : !c.started ? `<p class="sub" style="margin:0">아직 나이스 기록이 없습니다. 선생님이 입력한 계획(학교 근무 제외 ${c.plan.length}건)을 그대로 가져온 뒤, 실제 나이스 상신 내역과 다른 부분만 고치면 됩니다.</p>` : `
       <div class="scroll-x"><table class="ttable"><thead><tr><th>유형</th><th>기간</th><th>시간·일수</th><th>반복</th><th>목적지</th><th>사유·목적</th><th>계획과 비교</th><th></th></tr></thead><tbody>
         ${list.length ? list.map(e => row(e) + `<td>${markTag(c.mark(e))}</td><td style="white-space:nowrap">${S.ui.ndel === e.id ? `<span class="confirm-row">삭제할까요? <button class="btn danger sm" data-act="nDel" data-id="${e.id}">삭제</button><button class="btn ghost sm" data-act="nDelNo">취소</button></span>` : `<button class="btn ghost sm" data-act="nEdit" data-id="${e.id}">수정</button><button class="btn ghost sm" data-act="nDelAsk" data-id="${e.id}">삭제</button>`}</td></tr>`).join('') : '<tr><td colspan="8" style="color:var(--muted)">나이스 기록이 비어 있습니다. [+ 일정 추가]로 넣으세요.</td></tr>'}
       </tbody></table></div>
@@ -1457,7 +1501,7 @@ function neisTabHTML(rows){
     </div>`;
   }
   return `<section class="card">
-    <div class="sec-h"><h2>나이스 기록</h2><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="sub">기록 작성 ${nStarted}/${rows.length}명 · 계획과 차이 있는 교사 ${nDiff}명</span><button class="btn primary sm" data-act="xlsx">나이스 기록 엑셀 내려받기</button></div></div>
+    <div class="sec-h"><h2>교사별 나이스 기록</h2><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="sub">기록 작성 ${nStarted}/${rows.length}명 · 계획과 차이 있는 교사 ${nDiff}명</span><button class="btn primary sm" data-act="xlsx">나이스 기록 엑셀 내려받기</button></div></div>
     <div class="sec-b">
       <div class="msg info" style="margin-top:0">선생님이 나이스에 실제로 상신한 내용에 맞춰 담당자가 고치는 기록입니다. <b>선생님이 입력한 복무계획은 그대로 유지</b>되고, 이 기록만 바뀝니다.</div>
       <div class="nlist"><table class="ttable"><thead><tr><th>교사</th><th>계획(상신 대상)</th><th>나이스 기록</th><th>비교</th><th>마지막 수정</th></tr></thead><tbody>
@@ -1519,6 +1563,7 @@ function matrixHTML(rows, ft){
   const head = `<tr><th class="nm"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" class="noprint" data-selall ${allOn?'checked':''} aria-label="모두 선택">교사</label></th>${days.map(d => `<th class="${isOff(d)?'off':''}" title="${esc(HOL.get(d)||'')}">${+d.slice(5,7)}/${+d.slice(8)}<br>${WD[dow(d)]}</th>`).join('')}</tr>`;
   const ws = M(P.ws), we = M(P.we), workCnt = Object.fromEntries(days.map(d => [d, 0]));
   const body = rows.map(r => {
+    if (r.nNone) return `<tr><td class="nm"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" class="noprint" data-selt="${esc(r.name)}" ${S.st.sel.has(r.name)?'checked':''}>${esc(r.name)}</label></td><td class="mxnone" colspan="${days.length}">나이스 기록을 아직 만들지 않았습니다. ([교사별 확인·수정]에서 시작)</td></tr>`;
     const bd = byDay(r.entries);
     return `<tr><td class="nm"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" class="noprint" data-selt="${esc(r.name)}" ${S.st.sel.has(r.name)?'checked':''}>${esc(r.name)}</label></td>${days.map(d => {
       const ivs = bd[d] || [];
@@ -1564,7 +1609,7 @@ function openXlsx(){
     <div class="modal-b">
       <div class="field"><span class="lbl">복무 유형</span><div class="typefilter">${TYPES.map(t => `<label class="ty-${t}"><input type="checkbox" data-xt value="${t}" ${ft.includes(t)?'checked':''}>${TMETA[t].label}</label>`).join('')}</div></div>
       <div class="field"><label for="xBase">기준</label><select class="inp" id="xBase">
-        <option value="plan">선생님이 입력한 복무계획</option><option value="neis" ${S.st.tab==='neis'?'selected':''}>나이스 기록(담당자가 고친 기록)</option></select></div>
+        <option value="plan">선생님이 입력한 복무계획</option><option value="neis" ${['neis','ndays'].includes(S.st.tab)?'selected':''}>나이스 기록(담당자가 고친 기록)</option></select></div>
       <div class="field"><label for="xSt">교사 상태</label><select class="inp" id="xSt">
         <option value="all">전체</option><option value="need">검토 대기·재검토</option><option value="done">검토완료</option><option value="unsub">미제출</option></select></div>
       <div class="field"><label for="xWho">대상 교사</label><select class="inp" id="xWho">
@@ -1797,6 +1842,8 @@ document.addEventListener('click', async ev => {
     case 'reload': busy(true); try { S.all = await call('staffGetAll', S.token); setPub(S.all.pub); renderStaff(); toast('최신 내용으로 바꿨습니다.'); } catch(e){ toast(e.message); } finally { busy(false); } break;
     case 'sfilter': S.st.status = b.dataset.v; renderStaff(); break;
     case 'sortMode': S.st.sortMode = b.dataset.v; store.set('duty_sort', b.dataset.v); renderStaff(); break;
+    case 'smode': { const nm = b.dataset.v === 'neis'; const cur = ['neis','ndays'].includes(S.st.tab); if (nm !== cur){ S.st.lastTab = S.st.lastTab || {}; S.st.lastTab[cur ? 'neis' : 'plan'] = S.st.tab; const nt = (S.st.lastTab[nm ? 'neis' : 'plan']) || (nm ? 'neis' : 'teachers'); S.st.tab = nt; store.set('duty_stab', nt); renderStaff(); } break; }
+    case 'nview': S.st.nview = b.dataset.v; renderStaff(); break;
     case 'stab': S.st.tab = b.dataset.v; store.set('duty_stab', b.dataset.v); renderStaff(); window.scrollTo({ top: Math.min(window.scrollY, ($('.stabs') ? $('.stabs').offsetTop - 70 : 0)) }); break;
     case 'nOpen': S.st.nsel = b.dataset.n; S.ui.ndel = null; S.ui.ncopy = false; renderStaff(); { const d = document.querySelector('.ndetail'); if (d) d.scrollIntoView({ behavior:'smooth', block:'start' }); } break;
     case 'nAdd': openNeisEntry(S.st.nsel); break;
